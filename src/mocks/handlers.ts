@@ -4,6 +4,7 @@ import { formatEth, parseEth } from '../money'
 import { createAuthHandlers, currentUserId, expireSession } from './auth'
 import { accountHandlers, walletsFor } from './account'
 import { broadcast, interruptSockets, socketHandler } from './socket'
+import { resetNetworkScenario, scenarioHandlers } from './scenarios'
 
 const names = ['Emerald Ape #042', 'Sage Nomad #009', 'Neon Vessel #552', 'Cosmic Bloom #118', 'Violet Nomad #314', 'Ivory Baron #088', 'Golden Beat #207', 'Golden Echo #041', 'Golden Signal #160', 'Emerald Origin #011', 'Sage Dream #036', 'Neon Night #012']
 const images = ['nft-03', 'nft-04', 'nft-05', 'nft-06', 'nft-07', 'nft-08', 'nft-09', 'nft-10', 'nft-11', 'nft-03', 'nft-04', 'nft-05']
@@ -122,6 +123,8 @@ function calculateQuote(items: StoredItem[], coupon: string): Quote | null {
   return { subtotal: formatEth(subtotal), discount: formatEth(discount), networkFee: formatEth(networkFee), total: formatEth(subtotal - discount + networkFee), coupon: coupon || null }
 }
 type StoredOrder = { key: string; request: string; order: Order; dueAt?: number; outcome?: 'confirmed' | 'declined' }
+const orderTimers = new Set<ReturnType<typeof setTimeout>>()
+let generation = 0
 function readOrders(userId: string): StoredOrder[] {
   try { const data: unknown = JSON.parse(localStorage.getItem(`kurio:orders:v1:${userId}`) ?? '[]'); return Array.isArray(data) ? data : [] } catch { return [] }
 }
@@ -149,6 +152,19 @@ function reconcileOrders(userId: string) {
 
 export const handlers = [
   socketHandler,
+  http.post('/api/__mock/reset', () => {
+    generation++
+    resetNetworkScenario()
+    for (const timer of orderTimers) clearTimeout(timer)
+    orderTimers.clear()
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(storage)) if (key.startsWith('kurio:')) storage.removeItem(key)
+    }
+    syncCatalog()
+    interruptSockets()
+    return new HttpResponse(null, { status: 204 })
+  }),
+  ...scenarioHandlers,
   ...createAuthHandlers(mergeGuestCart),
   ...accountHandlers,
   http.post('/api/__mock/nft', async ({ request }) => {
@@ -255,6 +271,7 @@ export const handlers = [
     return HttpResponse.json(calculateQuote(readCart(key), coupon))
   }),
   http.post('/api/orders', async ({ request }) => {
+    const started = generation
     if (localStorage.getItem('kurio:scenario:expire-on-next-order') === '1') {
       localStorage.removeItem('kurio:scenario:expire-on-next-order')
       expireSession()
@@ -287,9 +304,11 @@ export const handlers = [
     const dueAt = Date.now() + duration
     localStorage.setItem(`kurio:orders:v1:${userId}`, JSON.stringify([...orders, { key, request: requestText, order, dueAt, outcome: declined ? 'declined' : 'confirmed' } satisfies StoredOrder]))
     adjustInventory(order.items, -1)
-    setTimeout(() => { settleOrder(userId, order.id) }, duration)
+    const timer = setTimeout(() => { orderTimers.delete(timer); if (started === generation) settleOrder(userId, order.id) }, duration)
+    orderTimers.add(timer)
     broadcast('order.updated', { id: `order:${order.id}:v1`, resourceId: order.id, userId, version: 1 })
     if (localStorage.getItem('kurio:scenario:order-timeout-once') === '1') { localStorage.removeItem('kurio:scenario:order-timeout-once'); await delay(11000) }
+    if (started !== generation) return HttpResponse.json({ message: 'Cenário reiniciado.' }, { status: 409 })
     return HttpResponse.json(order)
   }),
   http.get('/api/orders/pending', ({ request }) => {

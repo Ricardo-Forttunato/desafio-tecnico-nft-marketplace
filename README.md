@@ -39,4 +39,21 @@ Para simular uma atualização de NFT no console da aplicação:
 fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '2.5', available: 5 }) })
 ```
 
-Para alterar a disponibilidade de uma edição específica, inclua `editionId` (por exemplo, `'1-10'`) no corpo da requisição; sem esse campo, o cenário usa a edição `1/50`. Use `fetch('/api/__mock/disconnect', { method: 'POST' })` para interromper a conexão e testar a reconciliação. O mock persiste versões de NFT no armazenamento local; remova `kurio:nft-overrides:v1` e recarregue para restaurar os valores iniciais. A implementação do servidor de eventos vive na própria aba, não é um servidor compartilhado entre abas ou dispositivos e não reproduz todos os recursos do Socket.IO. O armazenamento local não fornece transações entre abas: compras simultâneas em abas diferentes não têm exclusão mútua garantida. Ainda faltam controle de cenários e reset integral.
+Para alterar a disponibilidade de uma edição específica, inclua `editionId` (por exemplo, `'1-10'`) no corpo da requisição; sem esse campo, o cenário usa a edição `1/50`. Use `fetch('/api/__mock/disconnect', { method: 'POST' })` para interromper a conexão e testar a reconciliação. A implementação do servidor de eventos vive na própria aba, não é um servidor compartilhado entre abas ou dispositivos e não reproduz todos os recursos do Socket.IO. O armazenamento local não fornece transações entre abas: compras simultâneas em abas diferentes não têm exclusão mútua garantida.
+
+### Cenários de rede e reset
+
+O MSW é iniciado por padrão, inclusive no build de demonstração. Para desativá-lo quando houver uma API compatível, configure `VITE_ENABLE_MOCKS=false` antes de iniciar ou gerar o build. Sem essa API externa, a aplicação não terá dados.
+
+No console do navegador, configure um cenário para um caminho exato da API (o padrão é `/api/nfts`):
+
+```js
+fetch('/api/__mock/scenario', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ mode: 'slow', path: '/api/nfts' }),
+})
+```
+
+Os modos são `normal`, `slow` (2 s), `offline` (erro de conexão), `http400`, `http500` (HTTP 503), `timeout` (11 s, acima do limite de 10 s do Axios) e `out-of-order` (requisições alternam entre 2 s e 50 ms). A latência normal do handler também é aplicada. O cenário persiste após refresh; reconfigurá-lo reinicia a sequência de latências. Os controles `/api/__mock/*` não são afetados.
+
+Para restaurar os dados iniciais, execute `await fetch('/api/__mock/reset', { method: 'POST' })` e recarregue a aplicação. O reset remove as chaves `kurio:` dos armazenamentos local e da sessão da aba atual, cancela os temporizadores de pedidos e interrompe o socket; outras chaves não são alteradas. Outras abas devem ser fechadas ou recarregadas, pois sua memória, timers e armazenamento de sessão são independentes.
