@@ -1,0 +1,78 @@
+import React from 'react'
+import axios from 'axios'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { connectWallet, createOrder, getCart, getOrder, getProfile, getQuote, getWallets } from './api'
+import type { Order, OrderInput } from './types'
+
+type Attempt = { key: string; input: OrderInput }
+const attemptKey = (id: string) => `kurio:checkout-attempt:${id}`
+function readAttempt(id: string): Attempt | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(attemptKey(id)) ?? 'null') as Attempt | null
+    return value && value.input?.userId === id && typeof value.key === 'string' ? value : null
+  } catch { return null }
+}
+function message(error: unknown) { return axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : 'Não foi possível concluir. Você pode recuperar esta tentativa sem criar outra compra.' }
+
+export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder: (id: string) => void }) {
+  const client = useQueryClient()
+  const [attempt, setAttempt] = React.useState(() => readAttempt(userId))
+  const [slot, setSlot] = React.useState<'primary' | 'secondary'>('primary')
+  const [connected, setConnected] = React.useState(false)
+  const [collector, setCollector] = React.useState<{ name: string; email: string } | null>(null)
+  const [reviewFingerprint, setReviewFingerprint] = React.useState('')
+  const [coupon] = React.useState(() => sessionStorage.getItem('kurio:checkout-coupon') ?? '')
+  const connection = useMutation({ mutationFn: () => connectWallet(userId, slot), onSuccess: () => setConnected(true) })
+  const cart = useQuery({ queryKey: ['cart', userId], queryFn: ({ signal }) => getCart(signal) })
+  const wallets = useQuery({ queryKey: ['wallets', userId], queryFn: ({ signal }) => getWallets(signal) })
+  const profile = useQuery({ queryKey: ['profile', userId], queryFn: ({ signal }) => getProfile(signal) })
+  const quote = useQuery({ queryKey: ['quote', userId, cart.data?.items, coupon], queryFn: ({ signal }) => getQuote(coupon, signal), enabled: !!cart.data?.items.length })
+  const order = useMutation({
+    mutationFn: (value: Attempt) => createOrder(value.key, value.input),
+    onSuccess: (result: Order) => {
+      sessionStorage.removeItem(attemptKey(userId))
+      setAttempt(null)
+      void client.invalidateQueries({ queryKey: ['cart', userId] })
+      openOrder(result.id)
+    },
+    onError: error => {
+      if (axios.isAxiosError(error) && error.response && [400, 409, 422].includes(error.response.status)) {
+        sessionStorage.removeItem(attemptKey(userId))
+        setAttempt(null)
+        setCollector(null)
+        void client.invalidateQueries({ queryKey: ['cart', userId] })
+        void client.invalidateQueries({ queryKey: ['quote', userId] })
+      }
+    },
+  })
+  if (cart.isPending || wallets.isPending || profile.isPending) return <main className="shell detail"><div className="skeleton" aria-label="Carregando pagamento" /></main>
+  if (cart.isError || wallets.isError || profile.isError) return <main className="shell detail"><h1>Pagamento</h1><p role="alert">Não foi possível carregar os dados.</p><button onClick={() => { void cart.refetch(); void wallets.refetch(); void profile.refetch() }}>Tentar novamente</button></main>
+  function review(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!quote.data || !wallets.data?.[slot]) return
+    const form = new FormData(event.currentTarget)
+    setCollector({ name: String(form.get('name')).trim(), email: String(form.get('email')).trim() })
+    setReviewFingerprint(JSON.stringify({ items: cart.data?.items, quote: quote.data, wallet: wallets.data[slot] }))
+  }
+  const reviewChanged = !!collector && reviewFingerprint !== JSON.stringify({ items: cart.data.items, quote: quote.data, wallet: wallets.data[slot] })
+  function confirm() {
+    if (!collector || !quote.data || !cart.data || !wallets.data?.[slot] || !connected || attempt || reviewChanged) return
+    const value: Attempt = { key: crypto.randomUUID(), input: { userId, items: cart.data.items, quote: quote.data, walletSlot: slot, wallet: wallets.data[slot], collector } }
+    sessionStorage.setItem(attemptKey(userId), JSON.stringify(value))
+    setAttempt(value)
+    order.mutate(value)
+  }
+  return <main className="shell detail"><h1>Pagamento</h1>
+    {attempt ? <section className="cart-summary"><h2>Recuperar tentativa</h2><p>Existe uma tentativa de compra em andamento. Recupere o resultado usando a mesma identificação.</p><button className="button" disabled={order.isPending} onClick={() => order.mutate(attempt)}>{order.isPending ? 'Consultando…' : 'Recuperar pedido'}</button>{order.isError && <p role="alert">{message(order.error)}</p>}</section> : !cart.data.items.length ? <p>Seu carrinho está vazio. <a href="/">Explorar NFTs</a></p> :
+    <div className="cart-layout"><div><h2>Dados do colecionador</h2><form className="account-form" onSubmit={review}><label>Nome de exibição<input name="name" defaultValue={profile.data.name} minLength={2} required /></label><label>E-mail<input name="email" type="email" defaultValue={profile.data.email} required /></label><button className="button" type="submit" disabled={!connected || !quote.data || quote.isFetching || !wallets.data[slot]}>Revisar compra</button></form><h2>Carteira e rede</h2>{!wallets.data.primary && !wallets.data.secondary ? <p>Cadastre uma carteira para continuar. <a href="/carteiras">Cadastrar carteira</a></p> : <><label className="wallet-choice">Carteira<select value={slot} onChange={event => { setSlot(event.target.value as 'primary' | 'secondary'); setConnected(false); setCollector(null) }}><option value="primary" disabled={!wallets.data.primary}>{wallets.data.primary ? `Principal — ${wallets.data.primary.label}` : 'Selecione uma carteira'}</option>{wallets.data.secondary && <option value="secondary">Secundária — {wallets.data.secondary.label}</option>}</select></label>{!wallets.data[slot] && <p>Selecione uma carteira cadastrada.</p>}{wallets.data[slot] && <p>{wallets.data[slot]?.network} · {wallets.data[slot]?.address}</p>}<button disabled={!wallets.data[slot] || connection.isPending} onClick={() => { setCollector(null); if (connected) { setConnected(false); connection.reset() } else connection.mutate() }}>{connected ? 'Desconectar carteira' : 'Conectar carteira simulada'}</button>{connection.isError && <p role="alert">{message(connection.error)}</p>}<p role="status">{connected ? 'Carteira conectada (simulação).' : 'Carteira desconectada.'}</p></>}{collector && <section className="cart-summary"><h2>Revise seu pedido</h2>{reviewChanged && <p role="alert">Os dados mudaram. Revise a compra novamente.</p>}<p>{collector.name} · {collector.email}</p><p>{wallets.data[slot]?.label} · {wallets.data[slot]?.network}</p><button className="button" disabled={!connected || !quote.data || quote.isFetching || order.isPending || reviewChanged} onClick={confirm}>Confirmar compra</button></section>}{order.isError && <p role="alert">{message(order.error)}</p>}</div>
+    <aside className="cart-summary"><h2>Seus NFTs</h2>{cart.data.items.map(item => <p key={item.nft.id}>{item.nft.name} × {item.quantity} · {item.nft.price} ETH cada</p>)}{quote.isPending ? <div className="skeleton quote-skeleton" aria-label="Calculando resumo" /> : quote.isError ? <p role="alert">Não foi possível calcular a cotação. Volte ao carrinho e revise o cupom.</p> : <dl className="quote"><div><dt>Subtotal</dt><dd>{quote.data.subtotal} ETH</dd></div><div><dt>Desconto</dt><dd>− {quote.data.discount} ETH</dd></div><div><dt>Taxa de rede</dt><dd>{quote.data.networkFee} ETH</dd></div><div><dt>Total</dt><dd>{quote.data.total} ETH</dd></div></dl>}</aside></div>}
+  </main>
+}
+
+export function ReceiptPage({ userId, orderId }: { userId: string; orderId: string }) {
+  const query = useQuery({ queryKey: ['order', userId, orderId], queryFn: ({ signal }) => getOrder(orderId, signal), retry: false })
+  if (query.isPending) return <main className="shell detail"><div className="skeleton" aria-label="Carregando pedido" /></main>
+  if (query.isError) return <main className="shell detail"><h1>Pedido indisponível</h1><p>Não foi possível encontrar este pedido para sua conta.</p></main>
+  const order = query.data
+  return <main className="shell detail"><section className="receipt cart-summary"><h1>{order.status === 'confirmed' ? 'Compra confirmada' : 'Pagamento recusado'}</h1><p>{order.status === 'confirmed' ? 'Seus NFTs foram registrados na simulação.' : 'O pagamento foi recusado. Seus itens continuam no carrinho.'}</p><p>Pedido: {order.id}</p>{order.transaction && <p>Transação simulada: {order.transaction}</p>}<p>Carteira: {order.wallet.label} · {order.wallet.network}</p><h2>Itens</h2>{order.items.map(item => <p key={item.nft.id}>{item.nft.name} × {item.quantity} · {item.nft.price} ETH cada</p>)}<dl className="quote"><div><dt>Subtotal</dt><dd>{order.quote.subtotal} ETH</dd></div><div><dt>Desconto</dt><dd>− {order.quote.discount} ETH</dd></div><div><dt>Taxa de rede</dt><dd>{order.quote.networkFee} ETH</dd></div><div><dt>Total</dt><dd>{order.quote.total} ETH</dd></div></dl><a href="/carrinho">Voltar ao carrinho</a></section></main>
+}

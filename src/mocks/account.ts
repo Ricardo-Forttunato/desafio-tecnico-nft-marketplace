@@ -7,6 +7,7 @@ const walletsKey = (id: string) => `kurio:wallets:v1:${id}`
 function read<T>(key: string, fallback: T): T {
   try { const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null'); return value && typeof value === 'object' ? value as T : fallback } catch { return fallback }
 }
+export function walletsFor(userId: string): Wallets { return read<Wallets>(walletsKey(userId), { primary: null, secondary: null }) }
 function denied() { return HttpResponse.json({ message: 'Sessão expirada ou alterada.' }, { status: 401 }) }
 async function parse(request: Request): Promise<Record<string, unknown>> {
   try { const body: unknown = await request.json(); return body && typeof body === 'object' ? body as Record<string, unknown> : {} } catch { return {} }
@@ -38,7 +39,7 @@ export const accountHandlers = [
   }),
   http.get('/api/wallets', () => {
     const id = currentUserId()
-    return id ? HttpResponse.json(read<Wallets>(walletsKey(id), { primary: null, secondary: null })) : denied()
+    return id ? HttpResponse.json(walletsFor(id)) : denied()
   }),
   http.put('/api/wallets/:slot', async ({ params, request }) => {
     const id = currentUserId()

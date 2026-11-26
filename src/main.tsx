@@ -7,6 +7,7 @@ import { Heart, Search, ShoppingBag, UserRound, SlidersHorizontal } from 'lucide
 import { getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
+import { CheckoutPage, ReceiptPage } from './checkout'
 import type { Nft } from './types'
 import './styles.css'
 
@@ -28,14 +29,16 @@ const detailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/nft/$
 const cartRoute = createRoute({ getParentRoute: () => rootRoute, path: '/carrinho', component: CartPage })
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/entrar', component: () => <AuthPage mode="login" /> })
 const registerRoute = createRoute({ getParentRoute: () => rootRoute, path: '/cadastro', component: () => <AuthPage mode="register" /> })
-async function requireAccount(next: 'perfil' | 'carteiras') {
+async function requireAccount(next: string) {
   const user = await getSession(new AbortController().signal)
   queryClient.setQueryData(['session'], user)
   if (!user) { sessionStorage.setItem('kurio:pending-account', next); throw redirect({ to: '/entrar' }) }
 }
 const profileRoute = createRoute({ getParentRoute: () => rootRoute, path: '/perfil', beforeLoad: () => requireAccount('perfil'), component: () => <AccountPage page="perfil" /> })
 const walletsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/carteiras', beforeLoad: () => requireAccount('carteiras'), component: () => <AccountPage page="carteiras" /> })
-const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute, profileRoute, walletsRoute]), defaultPreload: 'intent' })
+const checkoutRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pagamento', beforeLoad: () => requireAccount('pagamento'), component: CheckoutRoutePage })
+const orderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pedidos/$orderId', beforeLoad: ({ params }) => requireAccount(`pedido:${params.orderId}`), component: OrderRoutePage })
+const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute, profileRoute, walletsRoute, checkoutRoute, orderRoute]), defaultPreload: 'intent' })
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
 function useCart() {
@@ -46,8 +49,8 @@ function useCart() {
 }
 
 function clearPrivateCache() {
-  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets'].includes(String(query.queryKey[0])) })
-  queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets'].includes(String(query.queryKey[0])) })
+  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order'].includes(String(query.queryKey[0])) })
+  queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order'].includes(String(query.queryKey[0])) })
 }
 
 function Layout() {
@@ -71,6 +74,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         sessionStorage.removeItem('kurio:pending-account')
         if (destination === 'perfil') void router.navigate({ to: '/perfil' })
         else if (destination === 'carteiras') void router.navigate({ to: '/carteiras' })
+        else if (destination === 'pagamento') void router.navigate({ to: '/pagamento' })
+        else if (destination?.startsWith('pedido:')) void router.navigate({ to: '/pedidos/$orderId', params: { orderId: destination.slice(7) } })
         else void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } })
       }
     },
@@ -85,6 +90,16 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }
   const error = message || (auth.isError ? (axios.isAxiosError(auth.error) ? auth.error.response?.data?.message ?? 'Não foi possível conectar. Tente novamente.' : 'Não foi possível conectar. Tente novamente.') : '')
   return <main className="shell auth-page"><section className="auth-panel"><nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav><h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1><p>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</p><form onSubmit={submit} className="auth-form">{mode === 'register' && <><label htmlFor="name">Nome de usuário</label><input id="name" name="name" autoComplete="name" minLength={2} required /></>}<label htmlFor="email">E-mail</label><input id="email" name="email" type="email" autoComplete="email" required /><label htmlFor="password">Senha</label><input id="password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} />{mode === 'register' && <><label htmlFor="confirm">Confirmar senha</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /></>}{error && <p id="auth-error" role="alert">{error}</p>}<button className="button" type="submit" disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button></form></section></main>
+}
+
+function CheckoutRoutePage() {
+  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
+  return session.data ? <CheckoutPage key={session.data.id} userId={session.data.id} openOrder={id => { void router.navigate({ to: '/pedidos/$orderId', params: { orderId: id } }) }} /> : <main className="shell detail"><p>Entre para continuar.</p><Link to="/entrar">Entrar</Link></main>
+}
+function OrderRoutePage() {
+  const { orderId } = orderRoute.useParams()
+  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
+  return session.data ? <ReceiptPage userId={session.data.id} orderId={orderId} /> : <main className="shell detail"><p>Entre para acessar o pedido.</p><Link to="/entrar">Entrar</Link></main>
 }
 
 function AccountPage({ page }: { page: 'perfil' | 'carteiras' }) {
@@ -195,7 +210,7 @@ function CartPage() {
   })
   return <main className="shell detail"><h1>Carrinho de NFTs</h1>
     {cart.isPending ? <div className="skeleton" aria-label="Carregando carrinho" /> : cart.isError ? <div role="alert"><p>Não foi possível carregar o carrinho.</p><button onClick={() => cart.refetch()}>Tentar novamente</button></div> : cart.data.items.length === 0 ? <p>Seu carrinho está vazio. <Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Explorar NFTs</Link></p> :
-      <div className="cart-layout"><div className="cart-items">{cart.data.items.map(({ nft, quantity }) => <article className="cart-item" key={nft.id}><img src={nft.image} alt="" /><div><Link to="/nft/$nftId" params={{ nftId: nft.id }}><strong>{nft.name}</strong></Link><p>{nft.price} ETH por edição</p><div className="quantity"><button aria-label={`Diminuir quantidade de ${nft.name}`} disabled={change.isPending || quantity <= 1} onClick={() => change.mutate({ id: nft.id, quantity: quantity - 1 })}>−</button><span aria-label={`Quantidade de ${nft.name}`}>{quantity}</span><button aria-label={`Aumentar quantidade de ${nft.name}`} disabled={change.isPending || quantity >= nft.available} onClick={() => change.mutate({ id: nft.id, quantity: quantity + 1 })}>+</button></div></div><strong className="price">{formatEth(parseEth(nft.price) * BigInt(quantity))} ETH</strong><button disabled={change.isPending} onClick={() => change.mutate({ id: nft.id, quantity: 0 })}>Remover</button></article>)}{change.isError && <p role="alert">Não foi possível atualizar o carrinho. Tente novamente.</p>}</div><aside className="cart-summary"><h2>Resumo da carteira</h2><form className="coupon" onSubmit={event => { event.preventDefault(); applyCoupon.mutate(couponInput) }}><label htmlFor="coupon">Código promocional</label><div><input id="coupon" value={couponInput} onChange={event => setCouponInput(event.target.value)} placeholder="Digite o código" required /><button type="submit" disabled={applyCoupon.isPending}>Aplicar</button></div></form>{applyCoupon.isError && <p role="alert">{axios.isAxiosError(applyCoupon.error) ? applyCoupon.error.response?.data?.message ?? 'Não foi possível validar o cupom.' : 'Não foi possível validar o cupom.'}</p>}{coupon && <p role="status">Cupom {coupon} aplicado. <button className="text-button" onClick={() => { setCoupon(''); setCouponInput(''); applyCoupon.reset() }}>Remover cupom</button></p>}{quote.isPending ? <div className="quote-skeleton skeleton" aria-label="Calculando resumo" /> : quote.isError ? <div role="alert"><p>Não foi possível calcular o resumo.</p><button onClick={() => quote.refetch()}>Tentar novamente</button></div> : <dl className="quote"><div><dt>Subtotal</dt><dd>{quote.data.subtotal} ETH</dd></div><div><dt>Desconto</dt><dd>− {quote.data.discount} ETH</dd></div><div><dt>Taxa de rede</dt><dd>{quote.data.networkFee} ETH</dd></div><div><dt>Total</dt><dd>{quote.data.total} ETH</dd></div></dl>}<p>Pagamento em desenvolvimento.</p></aside></div>}
+      <div className="cart-layout"><div className="cart-items">{cart.data.items.map(({ nft, quantity }) => <article className="cart-item" key={nft.id}><img src={nft.image} alt="" /><div><Link to="/nft/$nftId" params={{ nftId: nft.id }}><strong>{nft.name}</strong></Link><p>{nft.price} ETH por edição</p><div className="quantity"><button aria-label={`Diminuir quantidade de ${nft.name}`} disabled={change.isPending || quantity <= 1} onClick={() => change.mutate({ id: nft.id, quantity: quantity - 1 })}>−</button><span aria-label={`Quantidade de ${nft.name}`}>{quantity}</span><button aria-label={`Aumentar quantidade de ${nft.name}`} disabled={change.isPending || quantity >= nft.available} onClick={() => change.mutate({ id: nft.id, quantity: quantity + 1 })}>+</button></div></div><strong className="price">{formatEth(parseEth(nft.price) * BigInt(quantity))} ETH</strong><button disabled={change.isPending} onClick={() => change.mutate({ id: nft.id, quantity: 0 })}>Remover</button></article>)}{change.isError && <p role="alert">Não foi possível atualizar o carrinho. Tente novamente.</p>}</div><aside className="cart-summary"><h2>Resumo da carteira</h2><form className="coupon" onSubmit={event => { event.preventDefault(); applyCoupon.mutate(couponInput) }}><label htmlFor="coupon">Código promocional</label><div><input id="coupon" value={couponInput} onChange={event => setCouponInput(event.target.value)} placeholder="Digite o código" required /><button type="submit" disabled={applyCoupon.isPending}>Aplicar</button></div></form>{applyCoupon.isError && <p role="alert">{axios.isAxiosError(applyCoupon.error) ? applyCoupon.error.response?.data?.message ?? 'Não foi possível validar o cupom.' : 'Não foi possível validar o cupom.'}</p>}{coupon && <p role="status">Cupom {coupon} aplicado. <button className="text-button" onClick={() => { setCoupon(''); setCouponInput(''); applyCoupon.reset() }}>Remover cupom</button></p>}{quote.isPending ? <div className="quote-skeleton skeleton" aria-label="Calculando resumo" /> : quote.isError ? <div role="alert"><p>Não foi possível calcular o resumo.</p><button onClick={() => quote.refetch()}>Tentar novamente</button></div> : <dl className="quote"><div><dt>Subtotal</dt><dd>{quote.data.subtotal} ETH</dd></div><div><dt>Desconto</dt><dd>− {quote.data.discount} ETH</dd></div><div><dt>Taxa de rede</dt><dd>{quote.data.networkFee} ETH</dd></div><div><dt>Total</dt><dd>{quote.data.total} ETH</dd></div></dl>}<Link className="button" to="/pagamento" onClick={() => sessionStorage.setItem('kurio:checkout-coupon', coupon)}>Continuar para pagamento</Link></aside></div>}
   </main>
 }
 

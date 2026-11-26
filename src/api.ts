@@ -1,5 +1,5 @@
 import axios from 'axios'
-import type { Cart, CatalogResponse, Nft, Profile, Quote, User, Wallet, Wallets } from './types'
+import type { Cart, CatalogResponse, Nft, Order, OrderInput, Profile, Quote, User, Wallet, Wallets } from './types'
 
 const api = axios.create({ baseURL: '/api', timeout: 10000 })
 export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number }
@@ -45,3 +45,6 @@ export async function updateProfile(userId: string, profile: Profile): Promise<P
 export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> { await api.put('/password', { userId, currentPassword, newPassword }) }
 export async function getWallets(signal: AbortSignal): Promise<Wallets> { return (await api.get<Wallets>('/wallets', { signal })).data }
 export async function updateWallet(userId: string, slot: 'primary' | 'secondary', wallet: Wallet): Promise<Wallets> { return (await api.put<Wallets>(`/wallets/${slot}`, { userId, wallet })).data }
+export async function createOrder(key: string, input: OrderInput): Promise<Order> { return (await api.post<Order>('/orders', input, { headers: { 'Idempotency-Key': key } })).data }
+export async function getOrder(id: string, signal: AbortSignal): Promise<Order> { return (await api.get<Order>(`/orders/${encodeURIComponent(id)}`, { signal })).data }
+export async function connectWallet(userId: string, slot: 'primary' | 'secondary'): Promise<void> { await api.post('/wallet-connection', { userId, slot }) }

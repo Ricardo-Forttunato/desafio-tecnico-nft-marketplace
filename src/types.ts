@@ -22,3 +22,5 @@ export interface User { id: string; name: string; email: string }
 export interface Profile { name: string; username: string; email: string; ens: string; walletNickname: string; avatar: string | null }
 export interface Wallet { label: string; network: 'Ethereum' | 'Polygon' | 'Solana'; address: string; type: string }
 export interface Wallets { primary: Wallet | null; secondary: Wallet | null }
+export interface OrderInput { userId: string; items: CartItem[]; quote: Quote; walletSlot: 'primary' | 'secondary'; wallet: Wallet; collector: { name: string; email: string } }
+export interface Order { id: string; status: 'confirmed' | 'declined'; transaction: string | null; createdAt: string; items: CartItem[]; quote: Quote; wallet: Wallet; collector: { name: string; email: string } }
