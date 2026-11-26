@@ -76,6 +76,34 @@ export const handlers = [
     return nft ? HttpResponse.json(nft) : HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
   }),
   http.get('/api/cart', () => HttpResponse.json(cartResponse(readCart()))),
+  http.get('/api/favorites', () => {
+    const userId = currentUserId()
+    if (!userId) return HttpResponse.json({ message: 'Entre para acessar seus favoritos.' }, { status: 401 })
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(`kurio:favorites:v1:${userId}`) ?? '[]')
+      return HttpResponse.json(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
+    } catch { return HttpResponse.json([]) }
+  }),
+  http.put('/api/favorites/:id', async ({ params, request }) => {
+    const userId = currentUserId()
+    if (!userId) return HttpResponse.json({ message: 'Entre para acessar seus favoritos.' }, { status: 401 })
+    if (!nfts.some(nft => nft.id === params.id)) return HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
+    let body: { favorite?: unknown; userId?: unknown }
+    try { body = await request.json() as { favorite?: unknown; userId?: unknown } } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
+    if (currentUserId() !== userId || body.userId !== userId) return HttpResponse.json({ message: 'Sessão alterada.' }, { status: 401 })
+    if (typeof body.favorite !== 'boolean') return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 422 })
+    if (localStorage.getItem('kurio:scenario:favorite-fail-once') === '1') {
+      localStorage.removeItem('kurio:scenario:favorite-fail-once')
+      return HttpResponse.json({ message: 'Falha temporária ao salvar favorito.' }, { status: 503 })
+    }
+    const key = `kurio:favorites:v1:${userId}`
+    let ids: string[] = []
+    try { const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]'); if (Array.isArray(value)) ids = value.filter((id): id is string => typeof id === 'string') } catch { /* reset invalid mock data */ }
+    ids = ids.filter(id => id !== params.id)
+    if (body.favorite) ids.push(String(params.id))
+    localStorage.setItem(key, JSON.stringify(ids))
+    return HttpResponse.json(ids)
+  }),
   http.post('/api/quote', async ({ request }) => {
     const key = currentCartKey()
     let body: { coupon?: unknown }

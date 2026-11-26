@@ -34,3 +34,9 @@ export async function register(name: string, email: string, password: string): P
   return (await api.post<User>('/users', { name, email, password })).data
 }
 export async function logout(): Promise<void> { await api.delete('/session') }
+export async function getFavorites(signal: AbortSignal): Promise<string[]> {
+  return (await api.get<string[]>('/favorites', { signal })).data
+}
+export async function setFavorite(id: string, favorite: boolean, userId: string): Promise<string[]> {
+  return (await api.put<string[]>(`/favorites/${encodeURIComponent(id)}`, { favorite, userId })).data
+}

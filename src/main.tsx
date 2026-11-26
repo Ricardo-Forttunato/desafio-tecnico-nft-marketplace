@@ -3,8 +3,8 @@ import ReactDOM from 'react-dom/client'
 import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/react-router'
-import { Search, ShoppingBag, UserRound, SlidersHorizontal } from 'lucide-react'
-import { getCart, getCatalog, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, type CatalogSearch } from './api'
+import { Heart, Search, ShoppingBag, UserRound, SlidersHorizontal } from 'lucide-react'
+import { getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import type { Nft } from './types'
 import './styles.css'
@@ -38,8 +38,8 @@ function useCart() {
 }
 
 function clearPrivateCache() {
-  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote'].includes(String(query.queryKey[0])) })
-  queryClient.removeQueries({ predicate: query => ['cart', 'quote'].includes(String(query.queryKey[0])) })
+  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote', 'favorites'].includes(String(query.queryKey[0])) })
+  queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites'].includes(String(query.queryKey[0])) })
 }
 
 function Layout() {
@@ -56,7 +56,9 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     onSuccess: user => {
       clearPrivateCache()
       queryClient.setQueryData(['session'], user)
-      void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } })
+      const pending = sessionStorage.getItem('kurio:pending-favorite')
+      if (pending) void router.navigate({ to: '/nft/$nftId', params: { nftId: pending } })
+      else void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } })
     },
   })
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -104,7 +106,54 @@ function Detail() {
   if (query.isError) return <main className="shell detail"><h1>NFT não encontrado</h1><p>Confira o endereço ou volte ao catálogo.</p><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Voltar ao início</Link></main>
   const nft = query.data
   const current = cart.data?.items.find(item => item.nft.id === nft.id)?.quantity ?? 0
-  return <main className="shell detail"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início / Mercado</Link><div className="detail-layout"><img src={nft.image} alt={`Arte digital ${nft.name}`} /><div><h1>{nft.name}</h1><p>{nft.collection} · {nft.network}</p><strong className="price">{nft.price} ETH</strong><p>Disponibilidade: {nft.available} edições</p><p>Explore arte digital selecionada para sua coleção.</p><button className="button" disabled={cart.isPending || cart.isError || add.isPending || current >= nft.available} onClick={() => add.mutate(current + 1)}>Adicionar ao carrinho</button>{add.isSuccess && <p role="status">NFT adicionado ao carrinho. <Link to="/carrinho">Ver carrinho</Link></p>}{(add.isError || cart.isError) && <p role="alert">Não foi possível atualizar o carrinho. Tente novamente.</p>}{current >= nft.available && <p>Limite de edições atingido.</p>}</div></div></main>
+  return <main className="shell detail"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início / Mercado</Link><div className="detail-layout"><img src={nft.image} alt={`Arte digital ${nft.name}`} /><div><h1>{nft.name}</h1><p>{nft.collection} · {nft.network}</p><strong className="price">{nft.price} ETH</strong><p>Disponibilidade: {nft.available} edições</p><p>Explore arte digital selecionada para sua coleção.</p><FavoriteButton nftId={nft.id} /><button className="button" disabled={cart.isPending || cart.isError || add.isPending || current >= nft.available} onClick={() => add.mutate(current + 1)}>Adicionar ao carrinho</button>{add.isSuccess && <p role="status">NFT adicionado ao carrinho. <Link to="/carrinho">Ver carrinho</Link></p>}{(add.isError || cart.isError) && <p role="alert">Não foi possível atualizar o carrinho. Tente novamente.</p>}{current >= nft.available && <p>Limite de edições atingido.</p>}</div></div></main>
+}
+
+function FavoriteButton({ nftId }: { nftId: string }) {
+  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
+  const userId = session.data?.id
+  const key = ['favorites', userId] as const
+  const favorites = useQuery({ queryKey: key, queryFn: ({ signal }) => getFavorites(signal), enabled: !!userId, retry: false })
+  const mutation = useMutation({
+    mutationFn: (favorite: boolean) => setFavorite(nftId, favorite, userId ?? ''),
+    onMutate: async favorite => {
+      await queryClient.cancelQueries({ queryKey: key })
+      if (queryClient.getQueryData<{ id: string } | null>(['session'])?.id !== userId) return { previous: undefined, userId }
+      const previous = queryClient.getQueryData<string[]>(key)
+      queryClient.setQueryData<string[]>(key, old => favorite ? [...(old ?? []).filter(id => id !== nftId), nftId] : (old ?? []).filter(id => id !== nftId))
+      return { previous, userId }
+    },
+    onError: (error, _favorite, context) => {
+      if (!context || queryClient.getQueryData<{ id: string } | null>(['session'])?.id !== context.userId) return
+      queryClient.setQueryData(key, context.previous)
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        sessionStorage.setItem('kurio:pending-favorite', nftId)
+        clearPrivateCache()
+        queryClient.setQueryData(['session'], null)
+        void router.navigate({ to: '/entrar' })
+      }
+    },
+    onSettled: () => {
+      if (queryClient.getQueryData<{ id: string } | null>(['session'])?.id === userId) void queryClient.invalidateQueries({ queryKey: key })
+    },
+  })
+  const { mutate } = mutation
+  React.useEffect(() => {
+    if (userId && favorites.isSuccess && sessionStorage.getItem('kurio:pending-favorite') === nftId) {
+      sessionStorage.removeItem('kurio:pending-favorite')
+      if (!favorites.data.includes(nftId)) mutate(true)
+    }
+  }, [userId, nftId, favorites.isSuccess, favorites.data, mutate])
+  const isFavorite = favorites.data?.includes(nftId) ?? false
+  function toggle() {
+    if (!userId) {
+      sessionStorage.setItem('kurio:pending-favorite', nftId)
+      void router.navigate({ to: '/entrar' })
+      return
+    }
+    mutation.mutate(!isFavorite)
+  }
+  return <div className="favorite"><button type="button" className="favorite-button" aria-pressed={isFavorite} disabled={session.isPending || session.isError || (!!userId && (favorites.isPending || favorites.isError)) || mutation.isPending} onClick={toggle}><Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} />{isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}</button>{mutation.isError && <p role="alert">Não foi possível atualizar os favoritos. Tente novamente.</p>}{favorites.isError && <p role="alert">Não foi possível carregar os favoritos. <button onClick={() => favorites.refetch()}>Tentar novamente</button></p>}</div>
 }
 
 function CartPage() {
