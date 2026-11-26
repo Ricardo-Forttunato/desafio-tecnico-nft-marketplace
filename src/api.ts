@@ -1,5 +1,5 @@
 import axios from 'axios'
-import type { Cart, CatalogResponse, Nft, Quote } from './types'
+import type { Cart, CatalogResponse, Nft, Quote, User } from './types'
 
 const api = axios.create({ baseURL: '/api', timeout: 10000 })
 export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number }
@@ -23,3 +23,14 @@ export async function removeCartItem(id: string): Promise<Cart> {
 export async function getQuote(coupon: string, signal: AbortSignal): Promise<Quote> {
   return (await api.post<Quote>('/quote', { coupon }, { signal })).data
 }
+export async function getSession(signal: AbortSignal): Promise<User | null> {
+  try { return (await api.get<User>('/session', { signal })).data }
+  catch (error) { if (axios.isAxiosError(error) && error.response?.status === 401) return null; throw error }
+}
+export async function login(email: string, password: string): Promise<User> {
+  return (await api.post<User>('/session', { email, password })).data
+}
+export async function register(name: string, email: string, password: string): Promise<User> {
+  return (await api.post<User>('/users', { name, email, password })).data
+}
+export async function logout(): Promise<void> { await api.delete('/session') }

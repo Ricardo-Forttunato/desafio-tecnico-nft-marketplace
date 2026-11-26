@@ -4,7 +4,7 @@ import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/react-router'
 import { Search, ShoppingBag, UserRound, SlidersHorizontal } from 'lucide-react'
-import { getCart, getCatalog, getNft, getQuote, removeCartItem, setCartItem, type CatalogSearch } from './api'
+import { getCart, getCatalog, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import type { Nft } from './types'
 import './styles.css'
@@ -25,13 +25,39 @@ const indexRoute = createRoute({
 })
 const detailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/nft/$nftId', component: Detail })
 const cartRoute = createRoute({ getParentRoute: () => rootRoute, path: '/carrinho', component: CartPage })
-const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute]), defaultPreload: 'intent' })
+const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/entrar', component: () => <AuthPage mode="login" /> })
+const registerRoute = createRoute({ getParentRoute: () => rootRoute, path: '/cadastro', component: () => <AuthPage mode="register" /> })
+const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute]), defaultPreload: 'intent' })
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
 function Layout() {
   const cart = useQuery({ queryKey: ['cart'], queryFn: ({ signal }) => getCart(signal) })
+  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
+  const signOut = useMutation({ mutationFn: logout, onSuccess: () => { queryClient.removeQueries({ predicate: query => !['session', 'cart', 'nft', 'nfts'].includes(String(query.queryKey[0])) }); queryClient.setQueryData(['session'], null) } })
   const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
-  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><Search size={20} /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><ShoppingBag size={20} /> <span aria-hidden="true">{count}</span></Link><span aria-label="Conta em desenvolvimento"><UserRound size={20} /></span></div></header><Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
+  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><Search size={20} /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><ShoppingBag size={20} /> <span aria-hidden="true">{count}</span></Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><span className="session-name">{session.data.name}</span><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><UserRound size={20} /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
+}
+
+function AuthPage({ mode }: { mode: 'login' | 'register' }) {
+  const [message, setMessage] = React.useState('')
+  const auth = useMutation({
+    mutationFn: ({ name, email, password }: { name: string; email: string; password: string }) => mode === 'login' ? login(email, password) : register(name, email, password),
+    onSuccess: user => {
+      queryClient.removeQueries({ predicate: query => !['session', 'cart', 'nft', 'nfts'].includes(String(query.queryKey[0])) })
+      queryClient.setQueryData(['session'], user)
+      void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } })
+    },
+  })
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const values = new FormData(event.currentTarget)
+    const password = String(values.get('password') ?? '')
+    if (mode === 'register' && password !== values.get('confirm')) { setMessage('As senhas não coincidem.'); return }
+    setMessage('')
+    auth.mutate({ name: String(values.get('name') ?? ''), email: String(values.get('email') ?? ''), password })
+  }
+  const error = message || (auth.isError ? (axios.isAxiosError(auth.error) ? auth.error.response?.data?.message ?? 'Não foi possível conectar. Tente novamente.' : 'Não foi possível conectar. Tente novamente.') : '')
+  return <main className="shell auth-page"><section className="auth-panel"><nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav><h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1><p>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</p><form onSubmit={submit} className="auth-form">{mode === 'register' && <><label htmlFor="name">Nome de usuário</label><input id="name" name="name" autoComplete="name" minLength={2} required /></>}<label htmlFor="email">E-mail</label><input id="email" name="email" type="email" autoComplete="email" required /><label htmlFor="password">Senha</label><input id="password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} />{mode === 'register' && <><label htmlFor="confirm">Confirmar senha</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /></>}{error && <p id="auth-error" role="alert">{error}</p>}<button className="button" type="submit" disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button></form></section></main>
 }
 
 function NftCard({ nft }: { nft: Nft }) {
