@@ -30,10 +30,21 @@ const registerRoute = createRoute({ getParentRoute: () => rootRoute, path: '/cad
 const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute]), defaultPreload: 'intent' })
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
-function Layout() {
-  const cart = useQuery({ queryKey: ['cart'], queryFn: ({ signal }) => getCart(signal) })
+function useCart() {
   const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
-  const signOut = useMutation({ mutationFn: logout, onSuccess: () => { queryClient.removeQueries({ predicate: query => !['session', 'cart', 'nft', 'nfts'].includes(String(query.queryKey[0])) }); queryClient.setQueryData(['session'], null) } })
+  const cartKey = ['cart', session.data?.id ?? 'guest'] as const
+  const cart = useQuery({ queryKey: cartKey, queryFn: ({ signal }) => getCart(signal), enabled: session.isSuccess })
+  return { cart, cartKey, session }
+}
+
+function clearPrivateCache() {
+  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote'].includes(String(query.queryKey[0])) })
+  queryClient.removeQueries({ predicate: query => ['cart', 'quote'].includes(String(query.queryKey[0])) })
+}
+
+function Layout() {
+  const { cart, session } = useCart()
+  const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null) } })
   const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
   return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><Search size={20} /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><ShoppingBag size={20} /> <span aria-hidden="true">{count}</span></Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><span className="session-name">{session.data.name}</span><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><UserRound size={20} /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
 }
@@ -43,7 +54,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const auth = useMutation({
     mutationFn: ({ name, email, password }: { name: string; email: string; password: string }) => mode === 'login' ? login(email, password) : register(name, email, password),
     onSuccess: user => {
-      queryClient.removeQueries({ predicate: query => !['session', 'cart', 'nft', 'nfts'].includes(String(query.queryKey[0])) })
+      clearPrivateCache()
       queryClient.setQueryData(['session'], user)
       void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } })
     },
@@ -84,10 +95,10 @@ function Home() {
 function Detail() {
   const { nftId } = detailRoute.useParams()
   const query = useQuery({ queryKey: ['nft', nftId], queryFn: ({ signal }) => getNft(nftId, signal), retry: false })
-  const cart = useQuery({ queryKey: ['cart'], queryFn: ({ signal }) => getCart(signal) })
+  const { cart, cartKey } = useCart()
   const add = useMutation({
     mutationFn: (quantity: number) => setCartItem(nftId, quantity),
-    onSuccess: data => queryClient.setQueryData(['cart'], data),
+    onSuccess: data => queryClient.setQueryData(cartKey, data),
   })
   if (query.isPending) return <main className="shell detail"><div className="skeleton" aria-label="Carregando NFT" /></main>
   if (query.isError) return <main className="shell detail"><h1>NFT não encontrado</h1><p>Confira o endereço ou volte ao catálogo.</p><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Voltar ao início</Link></main>
@@ -99,9 +110,9 @@ function Detail() {
 function CartPage() {
   const [couponInput, setCouponInput] = React.useState('')
   const [coupon, setCoupon] = React.useState('')
-  const cart = useQuery({ queryKey: ['cart'], queryFn: ({ signal }) => getCart(signal) })
+  const { cart, cartKey } = useCart()
   const quote = useQuery({
-    queryKey: ['quote', cart.data?.items, coupon],
+    queryKey: ['quote', cartKey[1], cart.data?.items, coupon],
     queryFn: ({ signal }) => getQuote(coupon, signal),
     enabled: !!cart.data?.items.length,
   })
@@ -111,7 +122,7 @@ function CartPage() {
   })
   const change = useMutation({
     mutationFn: ({ id, quantity }: { id: string; quantity: number }) => quantity === 0 ? removeCartItem(id) : setCartItem(id, quantity),
-    onSuccess: data => queryClient.setQueryData(['cart'], data),
+    onSuccess: data => queryClient.setQueryData(cartKey, data),
   })
   return <main className="shell detail"><h1>Carrinho de NFTs</h1>
     {cart.isPending ? <div className="skeleton" aria-label="Carregando carrinho" /> : cart.isError ? <div role="alert"><p>Não foi possível carregar o carrinho.</p><button onClick={() => cart.refetch()}>Tentar novamente</button></div> : cart.data.items.length === 0 ? <p>Seu carrinho está vazio. <Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Explorar NFTs</Link></p> :

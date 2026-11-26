@@ -1,7 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import type { CartItem, Nft } from '../types'
 import { formatEth, parseEth } from '../money'
-import { authHandlers } from './auth'
+import { createAuthHandlers, currentUserId } from './auth'
 
 const names = ['Emerald Ape #042', 'Sage Nomad #009', 'Neon Vessel #552', 'Cosmic Bloom #118', 'Violet Nomad #314', 'Ivory Baron #088', 'Golden Beat #207', 'Golden Echo #041', 'Golden Signal #160', 'Emerald Origin #011', 'Sage Dream #036', 'Neon Night #012']
 const images = ['emerald', 'sage', 'neon', 'sage', 'sage', 'neon', 'golden', 'golden', 'golden', 'emerald', 'sage', 'neon']
@@ -12,13 +12,33 @@ const nfts: Nft[] = names.map((name, i) => ({
   network: i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10,
 }))
 
-const CART_KEY = 'kurio:guest-cart:v1'
+const GUEST_CART_KEY = 'kurio:guest-cart:v1'
+const userCartKey = (userId: string) => `kurio:cart:v1:${userId}`
+const currentCartKey = () => { const userId = currentUserId(); return userId ? userCartKey(userId) : GUEST_CART_KEY }
 type StoredItem = { id: string; quantity: number }
-function readCart(): StoredItem[] {
+function readCart(key = currentCartKey()): StoredItem[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(CART_KEY) ?? '[]')
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
     return Array.isArray(value) ? value.filter((item): item is StoredItem => typeof item?.id === 'string' && Number.isInteger(item.quantity) && item.quantity > 0) : []
   } catch { return [] }
+}
+function mergeGuestCart(userId: string) {
+  const guest = readCart(GUEST_CART_KEY)
+  if (!guest.length) return
+  const key = userCartKey(userId)
+  const merged = readCart(key)
+  const remaining: StoredItem[] = []
+  for (const item of guest) {
+    const nft = nfts.find(entry => entry.id === item.id)
+    if (!nft) { remaining.push(item); continue }
+    const existing = merged.find(entry => entry.id === item.id)
+    const added = Math.min(item.quantity, Math.max(0, nft.available - (existing?.quantity ?? 0)))
+    if (existing) existing.quantity += added
+    else if (added) merged.push({ id: item.id, quantity: added })
+    if (item.quantity > added) remaining.push({ id: item.id, quantity: item.quantity - added })
+  }
+  localStorage.setItem(key, JSON.stringify(merged))
+  localStorage.setItem(GUEST_CART_KEY, JSON.stringify(remaining))
 }
 function cartResponse(items: StoredItem[]) {
   const detailed: CartItem[] = items.flatMap(item => {
@@ -28,13 +48,13 @@ function cartResponse(items: StoredItem[]) {
   const subtotal = detailed.reduce((sum, item) => sum + parseEth(item.nft.price) * BigInt(item.quantity), 0n)
   return { items: detailed, subtotal: formatEth(subtotal) }
 }
-function saveCart(items: StoredItem[]) {
-  localStorage.setItem(CART_KEY, JSON.stringify(items))
+function saveCart(items: StoredItem[], key = currentCartKey()) {
+  localStorage.setItem(key, JSON.stringify(items))
   return HttpResponse.json(cartResponse(items))
 }
 
 export const handlers = [
-  ...authHandlers,
+  ...createAuthHandlers(mergeGuestCart),
   http.get('/api/nfts', async ({ request }) => {
     await delay(250)
     const params = new URL(request.url).searchParams
@@ -57,27 +77,31 @@ export const handlers = [
   }),
   http.get('/api/cart', () => HttpResponse.json(cartResponse(readCart()))),
   http.post('/api/quote', async ({ request }) => {
+    const key = currentCartKey()
     let body: { coupon?: unknown }
     try { body = await request.json() as { coupon?: unknown } } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
+    if (key !== currentCartKey()) return HttpResponse.json({ message: 'Sessão alterada. Tente novamente.' }, { status: 409 })
     if (body.coupon !== undefined && typeof body.coupon !== 'string') return HttpResponse.json({ message: 'Cupom inválido.' }, { status: 422 })
     const coupon = typeof body.coupon === 'string' ? body.coupon.trim().toUpperCase() : ''
     if (coupon === 'EXPIRADO') return HttpResponse.json({ message: 'Este cupom expirou.' }, { status: 422 })
     if (coupon && coupon !== 'KURIO10') return HttpResponse.json({ message: 'Cupom inválido.' }, { status: 422 })
-    const cart = cartResponse(readCart())
+    const cart = cartResponse(readCart(key))
     const subtotal = parseEth(cart.subtotal)
     const discount = coupon ? subtotal / 10n : 0n
     const networkFee = cart.items.length ? parseEth('0.016') : 0n
     return HttpResponse.json({ subtotal: formatEth(subtotal), discount: formatEth(discount), networkFee: formatEth(networkFee), total: formatEth(subtotal - discount + networkFee), coupon: coupon || null })
   }),
   http.put('/api/cart/:id', async ({ params, request }) => {
+    const key = currentCartKey()
     const nft = nfts.find(item => item.id === params.id)
     if (!nft) return HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
     let body: { quantity?: unknown }
     try { body = await request.json() as { quantity?: unknown } } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
+    if (key !== currentCartKey()) return HttpResponse.json({ message: 'Sessão alterada. Tente novamente.' }, { status: 409 })
     if (typeof body.quantity !== 'number' || !Number.isInteger(body.quantity) || body.quantity < 1 || body.quantity > nft.available)
       return HttpResponse.json({ message: 'Quantidade indisponível.' }, { status: 422 })
-    const items = readCart().filter(item => item.id !== nft.id)
-    return saveCart([...items, { id: nft.id, quantity: body.quantity }])
+    const items = readCart(key).filter(item => item.id !== nft.id)
+    return saveCart([...items, { id: nft.id, quantity: body.quantity }], key)
   }),
   http.delete('/api/cart/:id', ({ params }) => saveCart(readCart().filter(item => item.id !== params.id))),
 ]

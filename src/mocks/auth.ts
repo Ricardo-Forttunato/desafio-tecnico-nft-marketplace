@@ -15,6 +15,13 @@ async function hashPassword(password: string, salt: string): Promise<string> {
 function readUsers(): StoredUser[] {
   try { const value: unknown = JSON.parse(localStorage.getItem(USERS_KEY) ?? '[]'); return Array.isArray(value) ? value : [] } catch { return [] }
 }
+export function currentUserId(): string | null {
+  try {
+    const session = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null
+    if (!session || typeof session.userId !== 'string' || typeof session.expiresAt !== 'number' || session.expiresAt <= Date.now()) return null
+    return readUsers().some(user => user.id === session.userId) ? session.userId : null
+  } catch { return null }
+}
 async function users(): Promise<StoredUser[]> {
   const current = readUsers()
   if (localStorage.getItem(USERS_KEY)) return current
@@ -26,14 +33,15 @@ async function users(): Promise<StoredUser[]> {
   return initial
 }
 function publicUser(user: StoredUser): User { return { id: user.id, name: user.name, email: user.email } }
-function createSession(user: StoredUser) {
+function createSession(user: StoredUser, mergeGuestCart: (userId: string) => void) {
+  mergeGuestCart(user.id)
   localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id, expiresAt: Date.now() + SESSION_DURATION } satisfies Session))
   return HttpResponse.json(publicUser(user))
 }
 async function requestBody(request: Request): Promise<Record<string, unknown>> {
   try { const body: unknown = await request.json(); return body && typeof body === 'object' ? body as Record<string, unknown> : {} } catch { return {} }
 }
-export const authHandlers = [
+export const createAuthHandlers = (mergeGuestCart: (userId: string) => void) => [
   http.get('/api/session', async () => {
     let session: Session | null = null
     try { session = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null } catch { /* invalid session */ }
@@ -50,7 +58,7 @@ export const authHandlers = [
     const password = typeof body.password === 'string' ? body.password : ''
     const user = (await users()).find(item => item.email === email)
     if (!user || await hashPassword(password, user.salt) !== user.passwordHash) return HttpResponse.json({ message: 'E-mail ou senha inválidos.' }, { status: 401 })
-    return createSession(user)
+    return createSession(user, mergeGuestCart)
   }),
   http.post('/api/users', async ({ request }) => {
     const body = await requestBody(request)
@@ -63,7 +71,7 @@ export const authHandlers = [
     const salt = crypto.randomUUID()
     const user: StoredUser = { id: crypto.randomUUID(), name, email, salt, passwordHash: await hashPassword(password, salt) }
     localStorage.setItem(USERS_KEY, JSON.stringify([...current, user]))
-    return createSession(user)
+    return createSession(user, mergeGuestCart)
   }),
   http.delete('/api/session', () => { localStorage.removeItem(SESSION_KEY); return new HttpResponse(null, { status: 204 }) }),
 ]
