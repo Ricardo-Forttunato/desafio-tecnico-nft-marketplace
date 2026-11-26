@@ -20,5 +20,10 @@
 @media(max-width:480px){.promotions article div{padding:14px}.promotions h2{font-size:15px}.promotions p{font-size:12px}.filter-trigger{font-size:14px}}
 .mobile-hero-copy{display:none}
 .header-actions>a[aria-label^="Carrinho"]{display:inline-flex;align-items:center;gap:4px}
+.header-actions>a[aria-label^="Carrinho"]{position:relative}
+.cart-badge{position:absolute;top:-7px;right:-9px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:#d28a4c;color:#140d0a;font-size:10px;line-height:15px;text-align:center}
+.mobile-icon{display:none}
+.sort select{appearance:none;background-image:url('/assets/icons/arrow-down.svg');background-repeat:no-repeat;background-position:right 6px center;padding-right:32px}
+@media(max-width:800px){.desktop-icon{display:none}.mobile-icon{display:block}}
 .card-image img{width:100%;height:100%;max-height:286px}
 @media(max-width:480px){.desktop-hero-copy{display:none}.mobile-hero-copy{display:block}.hero{margin:16px 0 32px;padding:16px;min-height:190px;grid-template-columns:minmax(0,1.2fr) minmax(0,.85fr);gap:12px}.hero h1{font-size:17px;line-height:1.55;margin:8px 0}.hero p{font-size:12px;line-height:18px}.hero .button{margin-top:8px}.hero img{width:100%;aspect-ratio:1;object-fit:cover}.hero .eyebrow{margin:0}}

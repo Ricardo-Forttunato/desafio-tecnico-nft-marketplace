@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
-import { Heart, Search, ShoppingBag, UserRound, SlidersHorizontal } from 'lucide-react'
+import { Heart, Search, ShoppingCart, UserRound, SlidersHorizontal } from 'lucide-react'
 import { configureSessionRecovery, getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
@@ -77,6 +77,16 @@ function clearPrivateCache() {
   queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order', 'pending-order'].includes(String(query.queryKey[0])) })
 }
 
+function SearchIcon() {
+  return <><Search size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/search-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /></>
+}
+function CartIcon() {
+  return <><ShoppingCart size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/cart-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /></>
+}
+function AccountIcon() {
+  return <><UserRound size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/user-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /></>
+}
+
 configureSessionRecovery(
   () => queryClient.getQueryData<User | null>(['session'])?.id ?? null,
   (url, method) => {
@@ -100,7 +110,7 @@ function Layout() {
   const realtime = useRealtime()
   const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null); if (router.state.location.pathname === '/perfil' || router.state.location.pathname === '/carteiras') void router.navigate({ to: '/' , search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } }) } })
   const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
-  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><Search size={20} /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><ShoppingBag size={20} /> <span aria-hidden="true">{count}</span></Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><UserRound size={20} /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><UserRound size={20} /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<span className={realtime.connected ? 'sr-only' : 'shell connection-state'}>{realtime.connected ? 'Atualizações em tempo real conectadas' : 'Tempo real desconectado'}</span>{realtime.notice && <p className="shell realtime-notice" role="status">{realtime.notice}</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
+  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><SearchIcon /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><CartIcon /> {count > 0 && <span className="cart-badge" aria-hidden="true">{count}</span>}</Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><AccountIcon /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><AccountIcon /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<span className={realtime.connected ? 'sr-only' : 'shell connection-state'}>{realtime.connected ? 'Atualizações em tempo real conectadas' : 'Tempo real desconectado'}</span>{realtime.notice && <p className="shell realtime-notice" role="status">{realtime.notice}</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
 }
 
 function AuthPage({ mode }: { mode: 'login' | 'register' }) {
@@ -221,7 +231,7 @@ function Home() {
     <section className="catalog" id="catalogo" aria-label="Catálogo de NFTs">
       {!isMobile && <aside className="catalog-sidebar"><CatalogFilters search={search} update={update} /><section className="featured-nft"><h2>NFT em destaque</h2><p>Oferta limitada</p><Link to="/nft/$nftId" params={{ nftId: '2' }}><img src="/assets/nft-18.png" alt="Conheça o NFT Sage Nomad" loading="lazy" /></Link></section></aside>}
       <div><div className="catalog-tools"><div><span className="active-tab">Todos os NFTs</span>{isMobile && <Dialog><DialogTrigger className="filter-trigger"><SlidersHorizontal size={18} /> Filtros</DialogTrigger><DialogContent><DialogTitle>Filtros</DialogTitle><DialogDescription>Combine coleção, faixa de preço e rede.</DialogDescription><CatalogFilters search={search} update={update} /><DialogClose className="button">Ver resultados</DialogClose></DialogContent></Dialog>}</div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>
-      <label className="search" htmlFor="busca"><Search size={19} /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label>
+      <label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label>
       {query.isPending ? <div className="grid" aria-label="Carregando catálogo">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton" />)}</div> : query.isError ? <div role="alert"><p>Não foi possível carregar os NFTs.</p><button onClick={() => query.refetch()}>Tentar novamente</button></div> : query.data.items.length === 0 ? <p role="status">Nenhum NFT encontrado para estes filtros.</p> : <><p className="result-count" aria-live="polite">{query.data.total} NFTs encontrados {query.isFetching ? '· Atualizando…' : ''}</p><div className="grid">{query.data.items.map(nft => <NftCard key={nft.id} nft={nft} />)}</div><nav className="pagination" aria-label="Paginação">{Array.from({ length: query.data.pages }, (_, i) => <button key={i} aria-current={search.page === i + 1 ? 'page' : undefined} onClick={() => update({ page: i + 1 })}>{i + 1}</button>)}</nav></>}
       </div>
     </section>

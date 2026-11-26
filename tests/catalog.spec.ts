@@ -56,9 +56,33 @@ test('filtros mobile prendem e devolvem o foco', async ({ page }) => {
   const trigger = page.getByRole('button', { name: 'Filtros' })
   await trigger.click()
   await expect(page.getByRole('dialog', { name: 'Filtros' })).toBeVisible()
+  const closeIcon = page.getByRole('button', { name: 'Fechar filtros' }).locator('img')
+  await expect(closeIcon).toBeVisible()
+  await expect(closeIcon).toHaveJSProperty('naturalWidth', 18)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(trigger).toBeFocused()
+})
+
+test('ícones exportados são exibidos no mobile com controles acessíveis', async ({ page }) => {
+  test.skip(page.viewportSize()!.width > 800, 'Ícones exportados são específicos do layout mobile')
+  await page.goto('/')
+  const cart = page.getByRole('link', { name: 'Carrinho: 0 itens' })
+  const cartIcon = cart.locator('img')
+  await expect(cartIcon).toBeVisible()
+  await expect(cartIcon).toHaveJSProperty('naturalWidth', 20)
+  await expect.poll(async () => (await cartIcon.boundingBox())?.width).toBe(20)
+  await expect(page.getByRole('link', { name: 'Entrar' }).locator('img')).toHaveJSProperty('naturalWidth', 20)
+  await expect(page.locator('.search img')).toHaveJSProperty('naturalWidth', 22)
+  await page.goto('/nft/1')
+  await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()
+  await expect(page.getByRole('link', { name: 'Carrinho: 1 itens' })).toBeVisible()
+})
+
+test('ordenação utiliza a seta exportada', async ({ page }) => {
+  await page.goto('/')
+  const select = page.getByLabel('Ordenar por:')
+  await expect.poll(() => select.evaluate(element => getComputedStyle(element).backgroundImage)).toContain('/assets/icons/arrow-down.svg')
 })
 
 test('detalhe direto e NFT inexistente', async ({ page }) => {

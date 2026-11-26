@@ -11,7 +11,7 @@ Requisitos: Node.js e npm. Execute `npm ci` e depois `npm run dev`. Os dados do 
 - `npx playwright install chromium`: instalação do navegador de testes.
 - `npm run test:e2e`: testes E2E disponíveis, com relatório HTML em `playwright-report/`.
 
-O catálogo usa busca, coleção, rede, faixa de preço, ordenação e página na URL. Os limites de preço são strings decimais de até 18 casas e a comparação é feita em unidades inteiras. No mobile, os filtros abrem em um diálogo com controle de foco. O detalhe pode ser acessado diretamente. As imagens do catálogo e dos destaques foram obtidas do export Figma fornecido para o desafio; a fonte Roboto Mono é distribuída localmente.
+O catálogo usa busca, coleção, rede, faixa de preço, ordenação e página na URL. Os limites de preço são strings decimais de até 18 casas e a comparação é feita em unidades inteiras. No mobile, os filtros abrem em um diálogo com controle de foco. O detalhe pode ser acessado diretamente. As imagens do catálogo e dos destaques foram obtidas do export Figma fornecido para o desafio; a fonte Roboto Mono é distribuída localmente. Os ícones mobile de carrinho, busca e conta, a seta de ordenação e o ícone de fechar usam os SVGs exportados. No desktop, os ícones de carrinho, busca e conta continuam sendo aproximações da biblioteca Lucide, pois os equivalentes não estavam separados no export.
 
 O carrinho de visitante é persistido pelo mock no armazenamento local e permite adicionar, alterar e remover itens. Valores de ETH são calculados com precisão inteira de 18 casas decimais. A cotação simulada aplica taxa de 0,016 ETH e aceita o cupom `KURIO10` (10%); `EXPIRADO` simula um cupom expirado.
 
