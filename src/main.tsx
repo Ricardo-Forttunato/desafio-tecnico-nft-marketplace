@@ -50,8 +50,8 @@ function useCart() {
 }
 
 function clearPrivateCache() {
-  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order'].includes(String(query.queryKey[0])) })
-  queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order'].includes(String(query.queryKey[0])) })
+  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order', 'pending-order'].includes(String(query.queryKey[0])) })
+  queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order', 'pending-order'].includes(String(query.queryKey[0])) })
 }
 
 function Layout() {

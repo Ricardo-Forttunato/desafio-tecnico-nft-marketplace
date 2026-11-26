@@ -47,4 +47,5 @@ export async function getWallets(signal: AbortSignal): Promise<Wallets> { return
 export async function updateWallet(userId: string, slot: 'primary' | 'secondary', wallet: Wallet): Promise<Wallets> { return (await api.put<Wallets>(`/wallets/${slot}`, { userId, wallet })).data }
 export async function createOrder(key: string, input: OrderInput): Promise<Order> { return (await api.post<Order>('/orders', input, { headers: { 'Idempotency-Key': key } })).data }
 export async function getOrder(id: string, signal: AbortSignal): Promise<Order> { return (await api.get<Order>(`/orders/${encodeURIComponent(id)}`, { signal })).data }
+export async function getPendingOrder(signal: AbortSignal): Promise<Order | null> { return (await api.get<Order | null>('/orders/pending', { signal })).data }
 export async function connectWallet(userId: string, slot: 'primary' | 'secondary'): Promise<void> { await api.post('/wallet-connection', { userId, slot }) }

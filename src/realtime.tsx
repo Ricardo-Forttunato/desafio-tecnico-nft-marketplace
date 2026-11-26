@@ -2,7 +2,7 @@ import React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Socket } from 'socket.io-client'
 import { getSession } from './api'
-import type { Cart, CatalogResponse, Nft } from './types'
+import type { Cart, CatalogResponse, Nft, Order } from './types'
 
 interface Event { id: string; resourceId: string; version: number; userId?: string }
 interface Status { connected: boolean; synchronizing: boolean; notice: string }
@@ -25,7 +25,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     async function reconcile(notice: string) {
       const current = ++serial
       if (active) setStatus(state => ({ ...state, synchronizing: true, notice }))
-      const match = (key: readonly unknown[]) => ['nft', 'nfts', 'cart', 'quote', 'order'].includes(String(key[0]))
+      const match = (key: readonly unknown[]) => ['nft', 'nfts', 'cart', 'quote', 'order', 'pending-order'].includes(String(key[0]))
       try {
         await client.cancelQueries({ predicate: query => match(query.queryKey) })
         await client.invalidateQueries({ predicate: query => match(query.queryKey) }, { throwOnError: true })
@@ -48,6 +48,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         for (const [, data] of client.getQueriesData<CatalogResponse>({ queryKey: ['nfts'] })) knownVersion = Math.max(knownVersion, data?.items.find(item => item.id === event.resourceId)?.version ?? 0)
         for (const [, data] of client.getQueriesData<Cart>({ queryKey: ['cart'] })) knownVersion = Math.max(knownVersion, data?.items.find(item => item.nft.id === event.resourceId)?.nft.version ?? 0)
       }
+      if (kind === 'order' && userId) knownVersion = Math.max(knownVersion, client.getQueryData<Order>(['order', userId, event.resourceId])?.version ?? 0)
       if (Number(event.version) <= knownVersion) return false
       versions.set(key, Number(event.version))
       return true

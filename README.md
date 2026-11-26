@@ -23,7 +23,9 @@ As rotas `/perfil` e `/carteiras` exigem login e preservam o destino ao autentic
 
 O pagamento exige uma carteira cadastrada, simula sua conexão e solicita revisão dos dados e valores. O pedido usa uma chave de idempotência, revalida o carrinho, a carteira e a cotação no mock e conserva um recibo imutável por conta. A tentativa fica na sessão do navegador para recuperação após refresh ou timeout. Para reproduzir cenários, defina no console `localStorage.setItem('kurio:scenario:payment-declined', '1')` para recusar pagamentos, `localStorage.setItem('kurio:scenario:wallet-refused', '1')` para recusar conexão ou `localStorage.setItem('kurio:scenario:order-timeout-once', '1')` para atrasar uma resposta após criar o pedido. Remova as duas primeiras chaves para voltar ao sucesso.
 
-O checkout ainda não cobre pedidos pendentes, mudanças de estoque decorrentes da compra nem todos os campos e estados do Figma. A conexão, transação e dados são simulados; nenhuma carteira real é acessada.
+O pedido começa pendente e muda para confirmado ou recusado na simulação. Enquanto estiver pendente, uma nova compra para a mesma conta é bloqueada; a página do pedido acompanha o resultado e pode ser aberta novamente após refresh ou reconexão. Para prolongar o estado pendente, use `localStorage.setItem('kurio:scenario:pending-duration-ms', '9000')` (de 500 a 30000 ms). O mock reavalia o prazo quando o pedido é consultado, inclusive após recarregar a aba.
+
+O checkout ainda não atualiza o estoque em decorrência da compra nem cobre todos os campos e estados do Figma. A conexão, transação e dados são simulados; nenhuma carteira real é acessada.
 
 ## Tempo real simulado
 
@@ -35,4 +37,4 @@ Para simular uma atualização de NFT no console da aplicação:
 fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '2.5', available: 5 }) })
 ```
 
-Use `fetch('/api/__mock/disconnect', { method: 'POST' })` para interromper a conexão e testar a reconciliação. O mock persiste versões de NFT no armazenamento local; remova `kurio:nft-overrides:v1` e recarregue para restaurar os valores iniciais. A implementação do servidor de eventos vive na própria aba, não é um servidor compartilhado entre abas ou dispositivos e não reproduz todos os recursos do Socket.IO. Ainda faltam eventos de pedido pendente, controle de cenários e reset integral, além de reconciliação de sessão expirada durante o checkout.
+Use `fetch('/api/__mock/disconnect', { method: 'POST' })` para interromper a conexão e testar a reconciliação. O mock persiste versões de NFT no armazenamento local; remova `kurio:nft-overrides:v1` e recarregue para restaurar os valores iniciais. A implementação do servidor de eventos vive na própria aba, não é um servidor compartilhado entre abas ou dispositivos e não reproduz todos os recursos do Socket.IO. Ainda faltam controle de cenários e reset integral, além de reconciliação de sessão expirada durante o checkout.

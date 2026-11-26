@@ -75,3 +75,48 @@ test('timeout recupera a mesma tentativa após refresh', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
   await expect(page.getByText('Emerald Ape #042 × 1 · 1.19 ETH cada')).toBeVisible()
 })
+
+test('pedido pendente é retomado após refresh e desconexão sem nova compra', async ({ page }) => {
+  test.setTimeout(45000)
+  await prepare(page)
+  await page.evaluate(() => localStorage.setItem('kurio:scenario:pending-duration-ms', '9000'))
+  await page.getByRole('button', { name: 'Confirmar compra' }).click()
+  await expect(page.getByRole('heading', { name: 'Pedido pendente' })).toBeVisible()
+  const orderUrl = page.url()
+  await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Pedido pendente' })).toBeVisible()
+  await page.goto('/pagamento')
+  await expect(page.getByRole('heading', { name: 'Pedido em andamento' })).toBeVisible()
+  await page.getByRole('button', { name: 'Acompanhar pedido' }).click()
+  await expect(page).toHaveURL(orderUrl)
+  await page.evaluate(async () => { await fetch('/api/__mock/disconnect', { method: 'POST' }) })
+  await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible({ timeout: 15000 })
+  await expect(page).toHaveURL(orderUrl)
+  await page.getByRole('link', { name: 'Voltar ao carrinho' }).click()
+  await expect(page.getByText('Seu carrinho está vazio.')).toBeVisible()
+})
+
+test('chave idempotente recupera o mesmo pedido e rejeita conteúdo diferente', async ({ page }) => {
+  await prepare(page)
+  await page.evaluate(() => localStorage.setItem('kurio:scenario:pending-duration-ms', '9000'))
+  const [response] = await Promise.all([
+    page.waitForResponse(res => res.url().endsWith('/api/orders') && res.request().method() === 'POST'),
+    page.getByRole('button', { name: 'Confirmar compra' }).click(),
+  ])
+  const first = await response.json() as { id: string; status: string }
+  expect(first.status).toBe('pending')
+  const body = response.request().postData()!
+  const key = response.request().headers()['idempotency-key']
+  const replay = await page.evaluate(async ({ body, key }) => {
+    const send = (payload: string) => fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: payload })
+    const duplicate = await send(body)
+    const duplicateBody = await duplicate.json()
+    const changed = JSON.parse(body)
+    changed.collector.name = 'Outro nome'
+    const conflict = await send(JSON.stringify(changed))
+    return { duplicateStatus: duplicate.status, id: duplicateBody.id, conflictStatus: conflict.status }
+  }, { body, key })
+  expect(replay).toEqual({ duplicateStatus: 200, id: first.id, conflictStatus: 409 })
+  await expect(page.getByRole('heading', { name: 'Pedido pendente' })).toBeVisible()
+})

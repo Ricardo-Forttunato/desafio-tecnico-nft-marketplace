@@ -69,9 +69,30 @@ function calculateQuote(items: StoredItem[], coupon: string): Quote | null {
   const networkFee = cart.items.length ? parseEth('0.016') : 0n
   return { subtotal: formatEth(subtotal), discount: formatEth(discount), networkFee: formatEth(networkFee), total: formatEth(subtotal - discount + networkFee), coupon: coupon || null }
 }
-type StoredOrder = { key: string; request: string; order: Order }
+type StoredOrder = { key: string; request: string; order: Order; dueAt?: number; outcome?: 'confirmed' | 'declined' }
 function readOrders(userId: string): StoredOrder[] {
   try { const data: unknown = JSON.parse(localStorage.getItem(`kurio:orders:v1:${userId}`) ?? '[]'); return Array.isArray(data) ? data : [] } catch { return [] }
+}
+function settleOrder(userId: string, orderId: string): Order | null {
+  const orders = readOrders(userId)
+  const record = orders.find(item => item.order.id === orderId)
+  if (!record) return null
+  if (record.order.status !== 'pending' || !record.dueAt || Date.now() < record.dueAt) return record.order
+  const status = record.outcome === 'declined' ? 'declined' : 'confirmed'
+  const result: Order = { ...record.order, status, version: 2, transaction: status === 'confirmed' ? `SIM-${crypto.randomUUID()}` : null }
+  record.order = result
+  localStorage.setItem(`kurio:orders:v1:${userId}`, JSON.stringify(orders))
+  if (status === 'confirmed') {
+    const purchased = new Map(result.items.map(item => [item.nft.id, item.quantity]))
+    const remaining = readCart(userCartKey(userId)).map(item => ({ ...item, quantity: item.quantity - (purchased.get(item.id) ?? 0) })).filter(item => item.quantity > 0)
+    localStorage.setItem(userCartKey(userId), JSON.stringify(remaining))
+  }
+  broadcast('order.updated', { id: `order:${result.id}:v2`, resourceId: result.id, userId, version: 2 })
+  return result
+}
+function reconcileOrders(userId: string) {
+  for (const record of readOrders(userId)) if (record.order.status === 'pending') settleOrder(userId, record.order.id)
+  return readOrders(userId)
 }
 
 export const handlers = [
@@ -174,9 +195,10 @@ export const handlers = [
     try { input = await request.json() as OrderInput } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
     if (currentUserId() !== userId || input?.userId !== userId) return HttpResponse.json({ message: 'Sessão alterada.' }, { status: 401 })
     const requestText = JSON.stringify(input)
-    const orders = readOrders(userId)
+    const orders = reconcileOrders(userId)
     const previous = orders.find(item => item.key === key)
     if (previous) return previous.request === requestText ? HttpResponse.json(previous.order) : HttpResponse.json({ message: 'Chave reutilizada com outro pedido.' }, { status: 409 })
+    if (orders.some(item => item.order.status === 'pending')) return HttpResponse.json({ message: 'Já existe um pedido pendente. Acompanhe o pedido antes de iniciar outro.' }, { status: 409 })
     if (!input.collector || typeof input.collector.name !== 'string' || input.collector.name.trim().length < 2 || typeof input.collector.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.collector.email) || (input.walletSlot !== 'primary' && input.walletSlot !== 'secondary')) return HttpResponse.json({ message: 'Confira os dados do colecionador e a carteira.' }, { status: 422 })
     const wallet = walletsFor(userId)[input.walletSlot]
     if (!wallet) return HttpResponse.json({ message: 'Cadastre uma carteira antes de comprar.' }, { status: 422 })
@@ -187,21 +209,25 @@ export const handlers = [
     const quote = calculateQuote(stored, coupon)
     if (!quote || !cart.items.length || cart.items.some(item => item.quantity > item.nft.available) || JSON.stringify(cart.items) !== JSON.stringify(input.items) || JSON.stringify(quote) !== JSON.stringify(input.quote)) return HttpResponse.json({ message: 'O carrinho ou a cotação mudou. Revise antes de confirmar.' }, { status: 409 })
     const declined = localStorage.getItem('kurio:scenario:payment-declined') === '1'
-    const order: Order = { id: crypto.randomUUID(), status: declined ? 'declined' : 'confirmed', transaction: declined ? null : `SIM-${crypto.randomUUID()}`, createdAt: new Date().toISOString(), items: cart.items, quote, wallet: { ...wallet }, collector: { name: input.collector.name.trim(), email: input.collector.email.trim() } }
-    localStorage.setItem(`kurio:orders:v1:${userId}`, JSON.stringify([...orders, { key, request: requestText, order }]))
-    if (!declined) {
-      const purchased = new Map(cart.items.map(item => [item.nft.id, item.quantity]))
-      const remaining = readCart(userCartKey(userId)).map(item => ({ ...item, quantity: item.quantity - (purchased.get(item.id) ?? 0) })).filter(item => item.quantity > 0)
-      localStorage.setItem(userCartKey(userId), JSON.stringify(remaining))
-    }
+    const order: Order = { id: crypto.randomUUID(), version: 1, status: 'pending', transaction: null, createdAt: new Date().toISOString(), items: cart.items, quote, wallet: { ...wallet }, collector: { name: input.collector.name.trim(), email: input.collector.email.trim() } }
+    const configuredDelay = Number(localStorage.getItem('kurio:scenario:pending-duration-ms') ?? 1500)
+    const duration = Number.isFinite(configuredDelay) ? Math.max(500, Math.min(configuredDelay, 30000)) : 1500
+    const dueAt = Date.now() + duration
+    localStorage.setItem(`kurio:orders:v1:${userId}`, JSON.stringify([...orders, { key, request: requestText, order, dueAt, outcome: declined ? 'declined' : 'confirmed' } satisfies StoredOrder]))
+    setTimeout(() => { settleOrder(userId, order.id) }, duration)
     broadcast('order.updated', { id: `order:${order.id}:v1`, resourceId: order.id, userId, version: 1 })
     if (localStorage.getItem('kurio:scenario:order-timeout-once') === '1') { localStorage.removeItem('kurio:scenario:order-timeout-once'); await delay(11000) }
     return HttpResponse.json(order)
   }),
+  http.get('/api/orders/pending', () => {
+    const userId = currentUserId()
+    if (!userId) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
+    return HttpResponse.json(reconcileOrders(userId).find(item => item.order.status === 'pending')?.order ?? null)
+  }),
   http.get('/api/orders/:id', ({ params }) => {
     const userId = currentUserId()
     if (!userId) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
-    const order = readOrders(userId).find(item => item.order.id === params.id)?.order
+    const order = settleOrder(userId, String(params.id))
     return order ? HttpResponse.json(order) : HttpResponse.json({ message: 'Pedido não encontrado.' }, { status: 404 })
   }),
   http.put('/api/cart/:id', async ({ params, request }) => {
