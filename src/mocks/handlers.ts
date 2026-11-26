@@ -3,6 +3,7 @@ import type { CartItem, Nft, Order, OrderInput, Quote } from '../types'
 import { formatEth, parseEth } from '../money'
 import { createAuthHandlers, currentUserId } from './auth'
 import { accountHandlers, walletsFor } from './account'
+import { broadcast, interruptSockets, socketHandler } from './socket'
 
 const names = ['Emerald Ape #042', 'Sage Nomad #009', 'Neon Vessel #552', 'Cosmic Bloom #118', 'Violet Nomad #314', 'Ivory Baron #088', 'Golden Beat #207', 'Golden Echo #041', 'Golden Signal #160', 'Emerald Origin #011', 'Sage Dream #036', 'Neon Night #012']
 const images = ['emerald', 'sage', 'neon', 'sage', 'sage', 'neon', 'golden', 'golden', 'golden', 'emerald', 'sage', 'neon']
@@ -10,8 +11,15 @@ const prices = ['1.19', '1.69', '1.99', '1.29', '1.39', '1.79', '0.99', '0.89', 
 const nfts: Nft[] = names.map((name, i) => ({
   id: String(i + 1), name, price: prices[i], image: `/assets/${images[i]}.png`,
   collection: i % 3 === 0 ? 'Arte digital' : i % 3 === 1 ? 'Fotografia' : 'Colecionáveis',
-  network: i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10,
+  network: i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10, version: 1,
 }))
+try {
+  const changes: unknown = JSON.parse(localStorage.getItem('kurio:nft-overrides:v1') ?? '{}')
+  if (changes && typeof changes === 'object') for (const nft of nfts) {
+    const entry = (changes as Record<string, Partial<Nft>>)[nft.id]
+    if (entry && typeof entry.price === 'string' && Number.isInteger(entry.available) && Number.isInteger(entry.version)) Object.assign(nft, { price: entry.price, available: entry.available, version: entry.version })
+  }
+} catch { /* invalid mock state is ignored */ }
 
 const GUEST_CART_KEY = 'kurio:guest-cart:v1'
 const userCartKey = (userId: string) => `kurio:cart:v1:${userId}`
@@ -67,8 +75,26 @@ function readOrders(userId: string): StoredOrder[] {
 }
 
 export const handlers = [
+  socketHandler,
   ...createAuthHandlers(mergeGuestCart),
   ...accountHandlers,
+  http.post('/api/__mock/nft', async ({ request }) => {
+    let body: { id?: unknown; price?: unknown; available?: unknown; eventVersion?: unknown; eventOnly?: unknown }
+    try { body = await request.json() as typeof body } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
+    const nft = nfts.find(item => item.id === body.id)
+    if (!nft || (body.eventOnly !== true && (typeof body.price !== 'string' || !/^\d+(\.\d{1,18})?$/.test(body.price) || !Number.isInteger(body.available) || Number(body.available) < 0))) return HttpResponse.json({ message: 'Cenário inválido.' }, { status: 422 })
+    if (body.eventOnly !== true) {
+      nft.price = body.price as string
+      nft.available = body.available as number
+      nft.version += 1
+      const overrides = Object.fromEntries(nfts.filter(item => item.version > 1).map(item => [item.id, { price: item.price, available: item.available, version: item.version }]))
+      localStorage.setItem('kurio:nft-overrides:v1', JSON.stringify(overrides))
+    }
+    const version = Number.isInteger(body.eventVersion) ? Number(body.eventVersion) : nft.version
+    broadcast('nft.updated', { id: `nft:${nft.id}:v${version}`, resourceId: nft.id, version })
+    return HttpResponse.json(nft)
+  }),
+  http.post('/api/__mock/disconnect', () => { interruptSockets(); return new HttpResponse(null, { status: 204 }) }),
   http.get('/api/nfts', async ({ request }) => {
     await delay(250)
     const params = new URL(request.url).searchParams
@@ -168,6 +194,7 @@ export const handlers = [
       const remaining = readCart(userCartKey(userId)).map(item => ({ ...item, quantity: item.quantity - (purchased.get(item.id) ?? 0) })).filter(item => item.quantity > 0)
       localStorage.setItem(userCartKey(userId), JSON.stringify(remaining))
     }
+    broadcast('order.updated', { id: `order:${order.id}:v1`, resourceId: order.id, userId, version: 1 })
     if (localStorage.getItem('kurio:scenario:order-timeout-once') === '1') { localStorage.removeItem('kurio:scenario:order-timeout-once'); await delay(11000) }
     return HttpResponse.json(order)
   }),

@@ -27,6 +27,7 @@ test('compra confirmada gera recibo persistente e esvazia apenas o comprado', as
   await prepare(page)
   await page.getByRole('button', { name: 'Confirmar compra' }).click()
   await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
+  await expect(page.getByText('O estado de um pedido foi atualizado.')).toBeVisible()
   await expect(page.getByText('1.206 ETH', { exact: true })).toBeVisible()
   await expect(page.getByText(/Transação simulada:/)).toBeVisible()
   await page.reload()
@@ -50,6 +51,17 @@ test('cotação desatualizada exige revisão', async ({ page }) => {
   await page.getByRole('button', { name: 'Confirmar compra' }).click()
   await expect(page.getByRole('alert')).toContainText('cotação mudou')
   await expect(page.getByRole('heading', { name: 'Revise seu pedido' })).toHaveCount(0)
+})
+
+test('atualização por Socket.IO exige nova revisão e bloqueia edição esgotada', async ({ page }) => {
+  await prepare(page)
+  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeVisible()
+  await page.evaluate(async () => {
+    await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '2.5', available: 0 }) })
+  })
+  await expect(page.getByText('A quantidade solicitada excede a disponibilidade. Ajuste o carrinho antes de continuar.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirmar compra' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
 })
 
 test('timeout recupera a mesma tentativa após refresh', async ({ page }) => {

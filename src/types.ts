@@ -6,6 +6,7 @@ export interface Nft {
   collection: string
   network: string
   available: number
+  version: number
 }
 
 export interface CatalogResponse {
