@@ -1,0 +1,48 @@
+import { test, expect } from '@playwright/test'
+
+test('edições mantêm quantidade e remoção independentes no carrinho', async ({ page }) => {
+  await page.goto('/nft/1')
+  await page.getByRole('button', { name: /1\/10/ }).click()
+  await page.getByRole('button', { name: 'Aumentar quantidade', exact: true }).click()
+  await page.getByRole('button', { name: 'Aumentar quantidade', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Aumentar quantidade', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()
+  await expect(page.getByRole('status')).toContainText('adicionado')
+  await page.getByRole('button', { name: /1\/1 —/ }).click()
+  await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()
+  await expect(page.getByRole('status')).toContainText('adicionado')
+  await page.getByRole('link', { name: 'Ver carrinho' }).click()
+  const limitedTen = page.getByRole('article', { name: 'Emerald Ape #042, edição 1/10', exact: true })
+  const unique = page.getByRole('article', { name: 'Emerald Ape #042, edição 1/1', exact: true })
+  await expect(limitedTen.getByLabel('Quantidade de Emerald Ape #042', { exact: true })).toHaveText('3')
+  await expect(unique.getByLabel('Quantidade de Emerald Ape #042', { exact: true })).toHaveText('1')
+  await limitedTen.getByRole('button', { name: 'Diminuir quantidade' }).click()
+  await expect(limitedTen.getByLabel('Quantidade de Emerald Ape #042', { exact: true })).toHaveText('2')
+  await page.reload()
+  await expect(unique).toBeVisible()
+  await expect(limitedTen.getByLabel('Quantidade de Emerald Ape #042', { exact: true })).toHaveText('2')
+  await unique.getByRole('button', { name: 'Remover' }).click()
+  await expect(unique).toHaveCount(0)
+  await expect(limitedTen).toBeVisible()
+})
+
+test('esgotamento em tempo real afeta apenas a edição selecionada', async ({ page }) => {
+  await page.goto('/nft/1')
+  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeVisible()
+  await page.getByRole('button', { name: /1\/10/ }).click()
+  await page.evaluate(async () => {
+    await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', editionId: '1-10', price: '1.19', available: 0 }) })
+  })
+  await expect(page.getByText('Edição esgotada.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeDisabled()
+  await page.getByRole('button', { name: /1\/50/ }).click()
+  await expect(page.getByText('Disponibilidade: 10 edições')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeEnabled()
+})
+
+test('carrinho anterior sem edição mantém itens na edição padrão', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('kurio:guest-cart:v1', JSON.stringify([{ id: '1', quantity: 2 }])))
+  await page.goto('/carrinho')
+  const item = page.getByRole('article', { name: 'Emerald Ape #042, edição 1/50', exact: true })
+  await expect(item.getByLabel('Quantidade de Emerald Ape #042', { exact: true })).toHaveText('2')
+})

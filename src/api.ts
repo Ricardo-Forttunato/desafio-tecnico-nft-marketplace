@@ -39,11 +39,11 @@ export async function getNft(id: string, signal: AbortSignal): Promise<Nft> {
 export async function getCart(signal: AbortSignal): Promise<Cart> {
   return (await api.get<Cart>('/cart', { signal })).data
 }
-export async function setCartItem(id: string, quantity: number): Promise<Cart> {
-  return (await api.put<Cart>(`/cart/${encodeURIComponent(id)}`, { quantity })).data
+export async function setCartItem(id: string, quantity: number, editionId = '1-50'): Promise<Cart> {
+  return (await api.put<Cart>(`/cart/${encodeURIComponent(id)}`, { quantity, editionId })).data
 }
-export async function removeCartItem(id: string): Promise<Cart> {
-  return (await api.delete<Cart>(`/cart/${encodeURIComponent(id)}`)).data
+export async function removeCartItem(id: string, editionId = '1-50'): Promise<Cart> {
+  return (await api.delete<Cart>(`/cart/${encodeURIComponent(id)}`, { params: { editionId } })).data
 }
 export async function getQuote(coupon: string, signal: AbortSignal): Promise<Quote> {
   return (await api.post<Quote>('/quote', { coupon }, { signal })).data

@@ -44,6 +44,27 @@ test('compra confirmada gera recibo persistente e esvazia apenas o comprado', as
   await expect(page.getByText('Disponibilidade: 9 edições')).toBeVisible()
 })
 
+test('compra de edições distintas reserva e registra cada edição', async ({ page }) => {
+  await prepare(page)
+  await page.goto('/nft/1')
+  await page.getByRole('button', { name: /1\/10/ }).click()
+  await page.getByRole('button', { name: 'Aumentar quantidade', exact: true }).click()
+  await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()
+  await expect(page.getByRole('status')).toContainText('adicionado')
+  await page.getByRole('link', { name: 'Ver carrinho' }).click()
+  await page.getByRole('link', { name: 'Continuar para pagamento' }).click()
+  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
+  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  await page.getByRole('button', { name: 'Confirmar compra' }).click()
+  await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
+  await expect(page.getByText('Edição 1/10', { exact: false })).toBeVisible()
+  await expect(page.getByText('Edição 1/50', { exact: false })).toBeVisible()
+  await page.goto('/nft/1')
+  await expect(page.getByText('Disponibilidade: 9 edições')).toBeVisible()
+  await page.getByRole('button', { name: /1\/10/ }).click()
+  await expect(page.getByText('Disponibilidade: 1 edições')).toBeVisible()
+})
+
 test('recusa preserva itens no carrinho', async ({ page }) => {
   await prepare(page)
   await page.evaluate(() => localStorage.setItem('kurio:scenario:payment-declined', '1'))

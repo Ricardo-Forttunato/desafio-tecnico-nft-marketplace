@@ -12,8 +12,15 @@ const fixtures: Nft[] = names.map((name, i) => ({
   id: String(i + 1), name, price: prices[i], image: `/assets/${images[i]}.png`,
   collection: i % 3 === 0 ? 'Arte digital' : i % 3 === 1 ? 'Fotografia' : 'Colecionáveis',
   network: i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10, version: 1,
+  editions: [
+    { id: '1-1', label: '1/1', available: 1 },
+    { id: '1-10', label: '1/10', available: 3 },
+    { id: '1-50', label: '1/50', available: 10 },
+    { id: 'open', label: 'ABERTA', available: 0 },
+  ],
 }))
-const nfts: Nft[] = fixtures.map(nft => ({ ...nft }))
+const DEFAULT_EDITION = '1-50'
+const nfts: Nft[] = fixtures.map(nft => ({ ...nft, editions: nft.editions.map(edition => ({ ...edition })) }))
 function syncCatalog() {
   let changes: Record<string, Partial<Nft>> = {}
   try {
@@ -21,13 +28,21 @@ function syncCatalog() {
     if (value && typeof value === 'object') changes = value as Record<string, Partial<Nft>>
   } catch { /* invalid mock state is ignored */ }
   for (const [index, nft] of nfts.entries()) {
-    Object.assign(nft, fixtures[index])
+    Object.assign(nft, fixtures[index], { editions: fixtures[index].editions.map(edition => ({ ...edition })) })
     const entry = changes[nft.id]
-    if (entry && typeof entry.price === 'string' && Number.isInteger(entry.available) && Number.isInteger(entry.version)) Object.assign(nft, { price: entry.price, available: entry.available, version: entry.version })
+    if (entry && typeof entry.price === 'string' && Number.isInteger(entry.available) && Number.isInteger(entry.version)) {
+      Object.assign(nft, { price: entry.price, available: entry.available, version: entry.version })
+      if (Array.isArray(entry.editions)) for (const edition of nft.editions) {
+        const stored = entry.editions.find(item => item.id === edition.id)
+        if (stored && Number.isInteger(stored.available) && stored.available >= 0) edition.available = stored.available
+      }
+      else nft.editions.find(edition => edition.id === DEFAULT_EDITION)!.available = entry.available!
+      nft.available = nft.editions.find(edition => edition.id === DEFAULT_EDITION)!.available
+    }
   }
 }
 function persistCatalog() {
-  const overrides = Object.fromEntries(nfts.filter(item => item.version > 1).map(item => [item.id, { price: item.price, available: item.available, version: item.version }]))
+  const overrides = Object.fromEntries(nfts.filter(item => item.version > 1).map(item => [item.id, { price: item.price, available: item.available, version: item.version, editions: item.editions }]))
   localStorage.setItem('kurio:nft-overrides:v1', JSON.stringify(overrides))
 }
 function publishNft(nft: Nft) {
@@ -35,14 +50,17 @@ function publishNft(nft: Nft) {
 }
 function adjustInventory(items: CartItem[], multiplier: 1 | -1) {
   syncCatalog()
-  const changed: Nft[] = []
+  const changed = new Set<Nft>()
   for (const item of items) {
     const nft = nfts.find(entry => entry.id === item.nft.id)
     if (!nft) continue
-    nft.available += multiplier * item.quantity
-    nft.version += 1
-    changed.push(nft)
+    const edition = nft.editions.find(entry => entry.id === (item.editionId ?? DEFAULT_EDITION))
+    if (!edition) continue
+    edition.available += multiplier * item.quantity
+    nft.available = nft.editions.find(entry => entry.id === DEFAULT_EDITION)!.available
+    changed.add(nft)
   }
+  for (const nft of changed) nft.version += 1
   persistCatalog()
   for (const nft of changed) publishNft(nft)
 }
@@ -50,11 +68,11 @@ function adjustInventory(items: CartItem[], multiplier: 1 | -1) {
 const GUEST_CART_KEY = 'kurio:guest-cart:v1'
 const userCartKey = (userId: string) => `kurio:cart:v1:${userId}`
 const currentCartKey = () => { const userId = currentUserId(); return userId ? userCartKey(userId) : GUEST_CART_KEY }
-type StoredItem = { id: string; quantity: number }
+type StoredItem = { id: string; editionId: string; quantity: number }
 function readCart(key = currentCartKey()): StoredItem[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(value) ? value.filter((item): item is StoredItem => typeof item?.id === 'string' && Number.isInteger(item.quantity) && item.quantity > 0) : []
+    return Array.isArray(value) ? value.filter(item => typeof item?.id === 'string' && Number.isInteger(item.quantity) && item.quantity > 0).map(item => ({ id: item.id as string, editionId: typeof item.editionId === 'string' ? item.editionId : DEFAULT_EDITION, quantity: item.quantity as number })) : []
   } catch { return [] }
 }
 function mergeGuestCart(userId: string) {
@@ -67,11 +85,13 @@ function mergeGuestCart(userId: string) {
   for (const item of guest) {
     const nft = nfts.find(entry => entry.id === item.id)
     if (!nft) { remaining.push(item); continue }
-    const existing = merged.find(entry => entry.id === item.id)
-    const added = Math.min(item.quantity, Math.max(0, nft.available - (existing?.quantity ?? 0)))
+    const edition = nft.editions.find(entry => entry.id === item.editionId)
+    if (!edition) { remaining.push(item); continue }
+    const existing = merged.find(entry => entry.id === item.id && entry.editionId === item.editionId)
+    const added = Math.min(item.quantity, Math.max(0, edition.available - (existing?.quantity ?? 0)))
     if (existing) existing.quantity += added
-    else if (added) merged.push({ id: item.id, quantity: added })
-    if (item.quantity > added) remaining.push({ id: item.id, quantity: item.quantity - added })
+    else if (added) merged.push({ id: item.id, editionId: item.editionId, quantity: added })
+    if (item.quantity > added) remaining.push({ id: item.id, editionId: item.editionId, quantity: item.quantity - added })
   }
   localStorage.setItem(key, JSON.stringify(merged))
   localStorage.setItem(GUEST_CART_KEY, JSON.stringify(remaining))
@@ -80,7 +100,7 @@ function cartResponse(items: StoredItem[]) {
   syncCatalog()
   const detailed: CartItem[] = items.flatMap(item => {
     const nft = nfts.find(entry => entry.id === item.id)
-    return nft ? [{ nft, quantity: item.quantity }] : []
+    return nft && nft.editions.some(edition => edition.id === item.editionId) ? [{ nft, editionId: item.editionId, quantity: item.quantity }] : []
   })
   const subtotal = detailed.reduce((sum, item) => sum + parseEth(item.nft.price) * BigInt(item.quantity), 0n)
   return { items: detailed, subtotal: formatEth(subtotal) }
@@ -115,8 +135,8 @@ function settleOrder(userId: string, orderId: string): Order | null {
   record.order = result
   localStorage.setItem(`kurio:orders:v1:${userId}`, JSON.stringify(orders))
   if (status === 'confirmed') {
-    const purchased = new Map(result.items.map(item => [item.nft.id, item.quantity]))
-    const remaining = readCart(userCartKey(userId)).map(item => ({ ...item, quantity: item.quantity - (purchased.get(item.id) ?? 0) })).filter(item => item.quantity > 0)
+    const purchased = new Map(result.items.map(item => [`${item.nft.id}:${item.editionId ?? DEFAULT_EDITION}`, item.quantity]))
+    const remaining = readCart(userCartKey(userId)).map(item => ({ ...item, quantity: item.quantity - (purchased.get(`${item.id}:${item.editionId}`) ?? 0) })).filter(item => item.quantity > 0)
     localStorage.setItem(userCartKey(userId), JSON.stringify(remaining))
   } else adjustInventory(result.items, 1)
   broadcast('order.updated', { id: `order:${result.id}:v2`, resourceId: result.id, userId, version: 2 })
@@ -132,14 +152,17 @@ export const handlers = [
   ...createAuthHandlers(mergeGuestCart),
   ...accountHandlers,
   http.post('/api/__mock/nft', async ({ request }) => {
-    let body: { id?: unknown; price?: unknown; available?: unknown; eventVersion?: unknown; eventOnly?: unknown }
+    let body: { id?: unknown; editionId?: unknown; price?: unknown; available?: unknown; eventVersion?: unknown; eventOnly?: unknown }
     try { body = await request.json() as typeof body } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
     syncCatalog()
     const nft = nfts.find(item => item.id === body.id)
     if (!nft || (body.eventOnly !== true && (typeof body.price !== 'string' || !/^\d+(\.\d{1,18})?$/.test(body.price) || !Number.isInteger(body.available) || Number(body.available) < 0))) return HttpResponse.json({ message: 'Cenário inválido.' }, { status: 422 })
     if (body.eventOnly !== true) {
+      const edition = nft.editions.find(item => item.id === (body.editionId ?? DEFAULT_EDITION))
+      if (!edition) return HttpResponse.json({ message: 'Edição não encontrada.' }, { status: 404 })
       nft.price = body.price as string
-      nft.available = body.available as number
+      edition.available = body.available as number
+      nft.available = nft.editions.find(item => item.id === DEFAULT_EDITION)!.available
       nft.version += 1
       persistCatalog()
     }
@@ -246,9 +269,9 @@ export const handlers = [
     const cart = cartResponse(stored)
     const coupon = typeof input.quote?.coupon === 'string' ? input.quote.coupon : ''
     const quote = calculateQuote(stored, coupon)
-    if (!quote || !cart.items.length || cart.items.some(item => item.quantity > item.nft.available) || JSON.stringify(cart.items) !== JSON.stringify(input.items) || JSON.stringify(quote) !== JSON.stringify(input.quote)) return HttpResponse.json({ message: 'O carrinho ou a cotação mudou. Revise antes de confirmar.' }, { status: 409 })
+    if (!quote || !cart.items.length || cart.items.some(item => item.quantity > (item.nft.editions.find(edition => edition.id === item.editionId)?.available ?? 0)) || JSON.stringify(cart.items) !== JSON.stringify(input.items) || JSON.stringify(quote) !== JSON.stringify(input.quote)) return HttpResponse.json({ message: 'O carrinho ou a cotação mudou. Revise antes de confirmar.' }, { status: 409 })
     const declined = localStorage.getItem('kurio:scenario:payment-declined') === '1'
-    const order: Order = { id: crypto.randomUUID(), version: 1, status: 'pending', transaction: null, createdAt: new Date().toISOString(), items: cart.items.map(item => ({ nft: { ...item.nft }, quantity: item.quantity })), quote, wallet: { ...wallet }, collector: { name: input.collector.name.trim(), email: input.collector.email.trim() } }
+    const order: Order = { id: crypto.randomUUID(), version: 1, status: 'pending', transaction: null, createdAt: new Date().toISOString(), items: cart.items.map(item => ({ nft: { ...item.nft, editions: item.nft.editions.map(edition => ({ ...edition })) }, editionId: item.editionId, quantity: item.quantity })), quote, wallet: { ...wallet }, collector: { name: input.collector.name.trim(), email: input.collector.email.trim() } }
     const configuredDelay = Number(localStorage.getItem('kurio:scenario:pending-duration-ms') ?? 1500)
     const duration = Number.isFinite(configuredDelay) ? Math.max(500, Math.min(configuredDelay, 30000)) : 1500
     const dueAt = Date.now() + duration
@@ -273,16 +296,22 @@ export const handlers = [
   http.put('/api/cart/:id', async ({ params, request }) => {
     if (invalidCartSession(request)) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
     const key = currentCartKey()
-    let body: { quantity?: unknown }
-    try { body = await request.json() as { quantity?: unknown } } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
+    let body: { quantity?: unknown; editionId?: unknown }
+    try { body = await request.json() as typeof body } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
     if (invalidCartSession(request) || key !== currentCartKey()) return HttpResponse.json({ message: 'Sessão alterada. Tente novamente.' }, { status: 401 })
     syncCatalog()
     const nft = nfts.find(item => item.id === params.id)
     if (!nft) return HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
-    if (typeof body.quantity !== 'number' || !Number.isInteger(body.quantity) || body.quantity < 1 || body.quantity > nft.available)
+    const editionId = typeof body.editionId === 'string' ? body.editionId : DEFAULT_EDITION
+    const edition = nft.editions.find(item => item.id === editionId)
+    if (!edition || typeof body.quantity !== 'number' || !Number.isInteger(body.quantity) || body.quantity < 1 || body.quantity > edition.available)
       return HttpResponse.json({ message: 'Quantidade indisponível.' }, { status: 422 })
-    const items = readCart(key).filter(item => item.id !== nft.id)
-    return saveCart([...items, { id: nft.id, quantity: body.quantity }], key)
+    const items = readCart(key).filter(item => item.id !== nft.id || item.editionId !== editionId)
+    return saveCart([...items, { id: nft.id, editionId, quantity: body.quantity }], key)
   }),
-  http.delete('/api/cart/:id', ({ params, request }) => invalidCartSession(request) ? HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 }) : saveCart(readCart().filter(item => item.id !== params.id))),
+  http.delete('/api/cart/:id', ({ params, request }) => {
+    if (invalidCartSession(request)) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
+    const editionId = new URL(request.url).searchParams.get('editionId') ?? DEFAULT_EDITION
+    return saveCart(readCart().filter(item => item.id !== params.id || item.editionId !== editionId))
+  }),
 ]
