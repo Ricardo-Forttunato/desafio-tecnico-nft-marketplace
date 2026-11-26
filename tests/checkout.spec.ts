@@ -30,10 +30,18 @@ test('compra confirmada gera recibo persistente e esvazia apenas o comprado', as
   await expect(page.getByText('O estado de um pedido foi atualizado.')).toBeVisible()
   await expect(page.getByText('1.206 ETH', { exact: true })).toBeVisible()
   await expect(page.getByText(/Transação simulada:/)).toBeVisible()
+  await page.evaluate(async () => {
+    await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '3.5', available: 9 }) })
+  })
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
+  await expect(page.getByText('1.206 ETH', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Voltar ao carrinho' }).click()
   await expect(page.getByText('Seu carrinho está vazio.')).toBeVisible()
+  await page.goto('/nft/1')
+  await expect(page.getByText('Disponibilidade: 9 edições')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Disponibilidade: 9 edições')).toBeVisible()
 })
 
 test('recusa preserva itens no carrinho', async ({ page }) => {
@@ -43,6 +51,8 @@ test('recusa preserva itens no carrinho', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Pagamento recusado' })).toBeVisible()
   await page.getByRole('link', { name: 'Voltar ao carrinho' }).click()
   await expect(page.getByText('Emerald Ape #042')).toBeVisible()
+  await page.goto('/nft/1')
+  await expect(page.getByText('Disponibilidade: 10 edições')).toBeVisible()
 })
 
 test('cotação desatualizada exige revisão', async ({ page }) => {
@@ -74,6 +84,49 @@ test('timeout recupera a mesma tentativa após refresh', async ({ page }) => {
   await page.getByRole('button', { name: 'Recuperar pedido' }).click()
   await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
   await expect(page.getByText('Emerald Ape #042 × 1 · 1.19 ETH cada')).toBeVisible()
+  await page.goto('/nft/1')
+  await expect(page.getByText('Disponibilidade: 9 edições')).toBeVisible()
+})
+
+test('estoque fica reservado durante pedido pendente e retorna após recusa', async ({ page }) => {
+  test.setTimeout(45000)
+  await prepare(page)
+  await page.evaluate(() => {
+    localStorage.setItem('kurio:scenario:payment-declined', '1')
+    localStorage.setItem('kurio:scenario:pending-duration-ms', '6000')
+  })
+  await page.getByRole('button', { name: 'Confirmar compra' }).click()
+  await expect(page.getByRole('heading', { name: 'Pedido pendente' })).toBeVisible()
+  const orderUrl = page.url()
+  await page.goto('/nft/1')
+  await expect(page.getByText('Disponibilidade: 9 edições')).toBeVisible()
+  await page.goto(orderUrl)
+  await expect(page.getByRole('heading', { name: 'Pagamento recusado' })).toBeVisible({ timeout: 12000 })
+  await page.goto('/nft/1')
+  await expect(page.getByText('Disponibilidade: 10 edições')).toBeVisible()
+})
+
+test('outra conta não consegue adicionar edição reservada', async ({ page }) => {
+  test.setTimeout(45000)
+  await prepare(page)
+  await page.evaluate(async () => {
+    localStorage.setItem('kurio:scenario:pending-duration-ms', '12000')
+    await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '1.19', available: 1 }) })
+  })
+  await expect(page.getByText('Os dados mudaram. Revise a compra novamente.')).toBeVisible()
+  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  await page.getByRole('button', { name: 'Confirmar compra' }).click()
+  await expect(page.getByRole('heading', { name: 'Pedido pendente' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sair' }).click()
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Entrar' })).toBeVisible()
+  await page.getByRole('banner').getByRole('link', { name: 'Entrar' }).click()
+  await page.getByLabel('E-mail', { exact: true }).fill('bruno@kurio.test')
+  await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  await page.goto('/nft/1')
+  await expect(page.getByText('Disponibilidade: 0 edições')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeDisabled()
 })
 
 test('pedido pendente é retomado após refresh e desconexão sem nova compra', async ({ page }) => {
