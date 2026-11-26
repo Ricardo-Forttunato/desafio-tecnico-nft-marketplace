@@ -54,6 +54,19 @@ export const handlers = [
     return nft ? HttpResponse.json(nft) : HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
   }),
   http.get('/api/cart', () => HttpResponse.json(cartResponse(readCart()))),
+  http.post('/api/quote', async ({ request }) => {
+    let body: { coupon?: unknown }
+    try { body = await request.json() as { coupon?: unknown } } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
+    if (body.coupon !== undefined && typeof body.coupon !== 'string') return HttpResponse.json({ message: 'Cupom inválido.' }, { status: 422 })
+    const coupon = typeof body.coupon === 'string' ? body.coupon.trim().toUpperCase() : ''
+    if (coupon === 'EXPIRADO') return HttpResponse.json({ message: 'Este cupom expirou.' }, { status: 422 })
+    if (coupon && coupon !== 'KURIO10') return HttpResponse.json({ message: 'Cupom inválido.' }, { status: 422 })
+    const cart = cartResponse(readCart())
+    const subtotal = parseEth(cart.subtotal)
+    const discount = coupon ? subtotal / 10n : 0n
+    const networkFee = cart.items.length ? parseEth('0.016') : 0n
+    return HttpResponse.json({ subtotal: formatEth(subtotal), discount: formatEth(discount), networkFee: formatEth(networkFee), total: formatEth(subtotal - discount + networkFee), coupon: coupon || null })
+  }),
   http.put('/api/cart/:id', async ({ params, request }) => {
     const nft = nfts.find(item => item.id === params.id)
     if (!nft) return HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })

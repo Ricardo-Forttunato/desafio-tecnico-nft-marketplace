@@ -1,9 +1,10 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/react-router'
 import { Search, ShoppingBag, UserRound, SlidersHorizontal } from 'lucide-react'
-import { getCart, getCatalog, getNft, removeCartItem, setCartItem, type CatalogSearch } from './api'
+import { getCart, getCatalog, getNft, getQuote, removeCartItem, setCartItem, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import type { Nft } from './types'
 import './styles.css'
@@ -70,14 +71,25 @@ function Detail() {
 }
 
 function CartPage() {
+  const [couponInput, setCouponInput] = React.useState('')
+  const [coupon, setCoupon] = React.useState('')
   const cart = useQuery({ queryKey: ['cart'], queryFn: ({ signal }) => getCart(signal) })
+  const quote = useQuery({
+    queryKey: ['quote', cart.data?.items, coupon],
+    queryFn: ({ signal }) => getQuote(coupon, signal),
+    enabled: !!cart.data?.items.length,
+  })
+  const applyCoupon = useMutation({
+    mutationFn: (code: string) => getQuote(code, new AbortController().signal),
+    onSuccess: result => { setCoupon(result.coupon ?? ''); setCouponInput(result.coupon ?? '') },
+  })
   const change = useMutation({
     mutationFn: ({ id, quantity }: { id: string; quantity: number }) => quantity === 0 ? removeCartItem(id) : setCartItem(id, quantity),
     onSuccess: data => queryClient.setQueryData(['cart'], data),
   })
   return <main className="shell detail"><h1>Carrinho de NFTs</h1>
     {cart.isPending ? <div className="skeleton" aria-label="Carregando carrinho" /> : cart.isError ? <div role="alert"><p>Não foi possível carregar o carrinho.</p><button onClick={() => cart.refetch()}>Tentar novamente</button></div> : cart.data.items.length === 0 ? <p>Seu carrinho está vazio. <Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Explorar NFTs</Link></p> :
-      <div className="cart-layout"><div className="cart-items">{cart.data.items.map(({ nft, quantity }) => <article className="cart-item" key={nft.id}><img src={nft.image} alt="" /><div><Link to="/nft/$nftId" params={{ nftId: nft.id }}><strong>{nft.name}</strong></Link><p>{nft.price} ETH por edição</p><div className="quantity"><button aria-label={`Diminuir quantidade de ${nft.name}`} disabled={change.isPending || quantity <= 1} onClick={() => change.mutate({ id: nft.id, quantity: quantity - 1 })}>−</button><span aria-label={`Quantidade de ${nft.name}`}>{quantity}</span><button aria-label={`Aumentar quantidade de ${nft.name}`} disabled={change.isPending || quantity >= nft.available} onClick={() => change.mutate({ id: nft.id, quantity: quantity + 1 })}>+</button></div></div><strong className="price">{formatEth(parseEth(nft.price) * BigInt(quantity))} ETH</strong><button disabled={change.isPending} onClick={() => change.mutate({ id: nft.id, quantity: 0 })}>Remover</button></article>)}{change.isError && <p role="alert">Não foi possível atualizar o carrinho. Tente novamente.</p>}</div><aside className="cart-summary"><h2>Resumo da carteira</h2><div><span>Subtotal</span><strong>{cart.data.subtotal} ETH</strong></div><p>Taxas e descontos serão calculados na finalização.</p><p>Pagamento em desenvolvimento.</p></aside></div>}
+      <div className="cart-layout"><div className="cart-items">{cart.data.items.map(({ nft, quantity }) => <article className="cart-item" key={nft.id}><img src={nft.image} alt="" /><div><Link to="/nft/$nftId" params={{ nftId: nft.id }}><strong>{nft.name}</strong></Link><p>{nft.price} ETH por edição</p><div className="quantity"><button aria-label={`Diminuir quantidade de ${nft.name}`} disabled={change.isPending || quantity <= 1} onClick={() => change.mutate({ id: nft.id, quantity: quantity - 1 })}>−</button><span aria-label={`Quantidade de ${nft.name}`}>{quantity}</span><button aria-label={`Aumentar quantidade de ${nft.name}`} disabled={change.isPending || quantity >= nft.available} onClick={() => change.mutate({ id: nft.id, quantity: quantity + 1 })}>+</button></div></div><strong className="price">{formatEth(parseEth(nft.price) * BigInt(quantity))} ETH</strong><button disabled={change.isPending} onClick={() => change.mutate({ id: nft.id, quantity: 0 })}>Remover</button></article>)}{change.isError && <p role="alert">Não foi possível atualizar o carrinho. Tente novamente.</p>}</div><aside className="cart-summary"><h2>Resumo da carteira</h2><form className="coupon" onSubmit={event => { event.preventDefault(); applyCoupon.mutate(couponInput) }}><label htmlFor="coupon">Código promocional</label><div><input id="coupon" value={couponInput} onChange={event => setCouponInput(event.target.value)} placeholder="Digite o código" required /><button type="submit" disabled={applyCoupon.isPending}>Aplicar</button></div></form>{applyCoupon.isError && <p role="alert">{axios.isAxiosError(applyCoupon.error) ? applyCoupon.error.response?.data?.message ?? 'Não foi possível validar o cupom.' : 'Não foi possível validar o cupom.'}</p>}{coupon && <p role="status">Cupom {coupon} aplicado. <button className="text-button" onClick={() => { setCoupon(''); setCouponInput(''); applyCoupon.reset() }}>Remover cupom</button></p>}{quote.isPending ? <div className="quote-skeleton skeleton" aria-label="Calculando resumo" /> : quote.isError ? <div role="alert"><p>Não foi possível calcular o resumo.</p><button onClick={() => quote.refetch()}>Tentar novamente</button></div> : <dl className="quote"><div><dt>Subtotal</dt><dd>{quote.data.subtotal} ETH</dd></div><div><dt>Desconto</dt><dd>− {quote.data.discount} ETH</dd></div><div><dt>Taxa de rede</dt><dd>{quote.data.networkFee} ETH</dd></div><div><dt>Total</dt><dd>{quote.data.total} ETH</dd></div></dl>}<p>Pagamento em desenvolvimento.</p></aside></div>}
   </main>
 }
 

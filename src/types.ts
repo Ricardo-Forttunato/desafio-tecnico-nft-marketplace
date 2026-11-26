@@ -17,3 +17,4 @@ export interface CatalogResponse {
 
 export interface CartItem { nft: Nft; quantity: number }
 export interface Cart { items: CartItem[]; subtotal: string }
+export interface Quote { subtotal: string; discount: string; networkFee: string; total: string; coupon: string | null }

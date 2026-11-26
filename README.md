@@ -13,4 +13,4 @@ Requisitos: Node.js e npm. Execute `npm ci` e depois `npm run dev`. Os dados do 
 
 O catálogo usa busca, filtros, ordenação e página na URL. O detalhe pode ser acessado diretamente. As imagens presentes foram obtidas do arquivo Figma fornecido para o desafio.
 
-O carrinho de visitante é persistido pelo mock no armazenamento local e permite adicionar, alterar e remover itens. Valores de ETH são calculados com precisão inteira de 18 casas decimais. Cupom, cotação e checkout ainda não foram implementados.
+O carrinho de visitante é persistido pelo mock no armazenamento local e permite adicionar, alterar e remover itens. Valores de ETH são calculados com precisão inteira de 18 casas decimais. A cotação simulada aplica taxa de 0,016 ETH e aceita o cupom `KURIO10` (10%); `EXPIRADO` simula um cupom expirado. Checkout ainda não foi implementado.

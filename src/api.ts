@@ -1,5 +1,5 @@
 import axios from 'axios'
-import type { Cart, CatalogResponse, Nft } from './types'
+import type { Cart, CatalogResponse, Nft, Quote } from './types'
 
 const api = axios.create({ baseURL: '/api', timeout: 10000 })
 export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number }
@@ -19,4 +19,7 @@ export async function setCartItem(id: string, quantity: number): Promise<Cart> {
 }
 export async function removeCartItem(id: string): Promise<Cart> {
   return (await api.delete<Cart>(`/cart/${encodeURIComponent(id)}`)).data
+}
+export async function getQuote(coupon: string, signal: AbortSignal): Promise<Quote> {
+  return (await api.post<Quote>('/quote', { coupon }, { signal })).data
 }
