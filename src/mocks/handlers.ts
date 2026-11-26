@@ -1,0 +1,68 @@
+import { http, HttpResponse, delay } from 'msw'
+import type { CartItem, Nft } from '../types'
+import { formatEth, parseEth } from '../money'
+
+const names = ['Emerald Ape #042', 'Sage Nomad #009', 'Neon Vessel #552', 'Cosmic Bloom #118', 'Violet Nomad #314', 'Ivory Baron #088', 'Golden Beat #207', 'Golden Echo #041', 'Golden Signal #160', 'Emerald Origin #011', 'Sage Dream #036', 'Neon Night #012']
+const images = ['emerald', 'sage', 'neon', 'sage', 'sage', 'neon', 'golden', 'golden', 'golden', 'emerald', 'sage', 'neon']
+const prices = ['1.19', '1.69', '1.99', '1.29', '1.39', '1.79', '0.99', '0.89', '0.39', '2.19', '0.79', '1.49']
+const nfts: Nft[] = names.map((name, i) => ({
+  id: String(i + 1), name, price: prices[i], image: `/assets/${images[i]}.png`,
+  collection: i % 3 === 0 ? 'Arte digital' : i % 3 === 1 ? 'Fotografia' : 'Colecionáveis',
+  network: i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10,
+}))
+
+const CART_KEY = 'kurio:guest-cart:v1'
+type StoredItem = { id: string; quantity: number }
+function readCart(): StoredItem[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(CART_KEY) ?? '[]')
+    return Array.isArray(value) ? value.filter((item): item is StoredItem => typeof item?.id === 'string' && Number.isInteger(item.quantity) && item.quantity > 0) : []
+  } catch { return [] }
+}
+function cartResponse(items: StoredItem[]) {
+  const detailed: CartItem[] = items.flatMap(item => {
+    const nft = nfts.find(entry => entry.id === item.id)
+    return nft ? [{ nft, quantity: item.quantity }] : []
+  })
+  const subtotal = detailed.reduce((sum, item) => sum + parseEth(item.nft.price) * BigInt(item.quantity), 0n)
+  return { items: detailed, subtotal: formatEth(subtotal) }
+}
+function saveCart(items: StoredItem[]) {
+  localStorage.setItem(CART_KEY, JSON.stringify(items))
+  return HttpResponse.json(cartResponse(items))
+}
+
+export const handlers = [
+  http.get('/api/nfts', async ({ request }) => {
+    await delay(250)
+    const params = new URL(request.url).searchParams
+    const q = (params.get('q') ?? '').trim().toLocaleLowerCase('pt-BR')
+    const collection = params.get('collection') ?? ''
+    const network = params.get('network') ?? ''
+    const sort = params.get('sort') ?? 'recent'
+    const requestedPage = Number(params.get('page') ?? 1)
+    const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
+    const filtered = nfts.filter(nft => nft.name.toLocaleLowerCase('pt-BR').includes(q) &&
+      (!collection || nft.collection === collection) && (!network || nft.network === network))
+    if (sort === 'price-asc') filtered.sort((a, b) => Number(a.price) - Number(b.price))
+    if (sort === 'price-desc') filtered.sort((a, b) => Number(b.price) - Number(a.price))
+    return HttpResponse.json({ items: filtered.slice((page - 1) * 9, page * 9), total: filtered.length, page, pages: Math.ceil(filtered.length / 9) })
+  }),
+  http.get('/api/nfts/:id', async ({ params }) => {
+    await delay(250)
+    const nft = nfts.find(item => item.id === params.id)
+    return nft ? HttpResponse.json(nft) : HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
+  }),
+  http.get('/api/cart', () => HttpResponse.json(cartResponse(readCart()))),
+  http.put('/api/cart/:id', async ({ params, request }) => {
+    const nft = nfts.find(item => item.id === params.id)
+    if (!nft) return HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
+    let body: { quantity?: unknown }
+    try { body = await request.json() as { quantity?: unknown } } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
+    if (typeof body.quantity !== 'number' || !Number.isInteger(body.quantity) || body.quantity < 1 || body.quantity > nft.available)
+      return HttpResponse.json({ message: 'Quantidade indisponível.' }, { status: 422 })
+    const items = readCart().filter(item => item.id !== nft.id)
+    return saveCart([...items, { id: nft.id, quantity: body.quantity }])
+  }),
+  http.delete('/api/cart/:id', ({ params }) => saveCart(readCart().filter(item => item.id !== params.id))),
+]

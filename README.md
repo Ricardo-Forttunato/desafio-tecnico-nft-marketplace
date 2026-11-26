@@ -1,0 +1,16 @@
+# Kurio — desafio frontend
+
+Projeto em desenvolvimento para o marketplace do desafio da Jungle Gaming. A entrega ainda não atende todos os requisitos: compra, autenticação, conta, favoritos, tempo real, cenários de falha, regressão visual, auditorias e deploy estão pendentes.
+
+## Executar
+
+Requisitos: Node.js e npm. Execute `npm ci` e depois `npm run dev`. Os dados do catálogo são simulados pelo MSW no navegador, sem backend externo.
+
+- `npm run build`: verificação de tipos e build.
+- `npm run lint`: lint.
+- `npx playwright install chromium`: instalação do navegador de testes.
+- `npm run test:e2e`: testes E2E disponíveis, com relatório HTML em `playwright-report/`.
+
+O catálogo usa busca, filtros, ordenação e página na URL. O detalhe pode ser acessado diretamente. As imagens presentes foram obtidas do arquivo Figma fornecido para o desafio.
+
+O carrinho de visitante é persistido pelo mock no armazenamento local e permite adicionar, alterar e remover itens. Valores de ETH são calculados com precisão inteira de 18 casas decimais. Cupom, cotação e checkout ainda não foram implementados.

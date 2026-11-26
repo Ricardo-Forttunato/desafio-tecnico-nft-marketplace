@@ -1,0 +1,22 @@
+import axios from 'axios'
+import type { Cart, CatalogResponse, Nft } from './types'
+
+const api = axios.create({ baseURL: '/api', timeout: 10000 })
+export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number }
+export async function getCatalog(search: CatalogSearch, signal: AbortSignal): Promise<CatalogResponse> {
+  const { data } = await api.get<CatalogResponse>('/nfts', { params: search, signal })
+  return data
+}
+export async function getNft(id: string, signal: AbortSignal): Promise<Nft> {
+  const { data } = await api.get<Nft>(`/nfts/${encodeURIComponent(id)}`, { signal })
+  return data
+}
+export async function getCart(signal: AbortSignal): Promise<Cart> {
+  return (await api.get<Cart>('/cart', { signal })).data
+}
+export async function setCartItem(id: string, quantity: number): Promise<Cart> {
+  return (await api.put<Cart>(`/cart/${encodeURIComponent(id)}`, { quantity })).data
+}
+export async function removeCartItem(id: string): Promise<Cart> {
+  return (await api.delete<Cart>(`/cart/${encodeURIComponent(id)}`)).data
+}
