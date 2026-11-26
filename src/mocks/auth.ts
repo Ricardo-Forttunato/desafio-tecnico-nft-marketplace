@@ -6,6 +6,7 @@ interface Session { userId: string; expiresAt: number }
 const USERS_KEY = 'kurio:users:v1'
 const SESSION_KEY = 'kurio:session:v1'
 const SESSION_DURATION = 24 * 60 * 60 * 1000
+export function expireSession() { localStorage.removeItem(SESSION_KEY) }
 
 async function hashPassword(password: string, salt: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
@@ -47,13 +48,19 @@ async function requestBody(request: Request): Promise<Record<string, unknown>> {
   try { const body: unknown = await request.json(); return body && typeof body === 'object' ? body as Record<string, unknown> : {} } catch { return {} }
 }
 export const createAuthHandlers = (mergeGuestCart: (userId: string) => void) => [
-  http.get('/api/session', async () => {
+  http.post('/api/__mock/expire-session', () => {
+    expireSession()
+    return new HttpResponse(null, { status: 204 })
+  }),
+  http.get('/api/session', async ({ request }) => {
     let session: Session | null = null
     try { session = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null } catch { /* invalid session */ }
     if (!session || typeof session.expiresAt !== 'number' || session.expiresAt <= Date.now()) {
       localStorage.removeItem(SESSION_KEY)
       return HttpResponse.json({ message: 'Sessão expirada ou inexistente.' }, { status: 401 })
     }
+    const expectedUser = request.headers.get('X-Kurio-User-Id')
+    if (expectedUser && expectedUser !== session.userId) return HttpResponse.json({ message: 'Sessão alterada.' }, { status: 401 })
     const user = (await users()).find(item => item.id === session?.userId)
     return user ? HttpResponse.json(publicUser(user)) : HttpResponse.json({ message: 'Sessão inválida.' }, { status: 401 })
   }),

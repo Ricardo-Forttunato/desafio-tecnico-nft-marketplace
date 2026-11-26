@@ -1,7 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import type { CartItem, Nft, Order, OrderInput, Quote } from '../types'
 import { formatEth, parseEth } from '../money'
-import { createAuthHandlers, currentUserId } from './auth'
+import { createAuthHandlers, currentUserId, expireSession } from './auth'
 import { accountHandlers, walletsFor } from './account'
 import { broadcast, interruptSockets, socketHandler } from './socket'
 
@@ -89,6 +89,10 @@ function saveCart(items: StoredItem[], key = currentCartKey()) {
   localStorage.setItem(key, JSON.stringify(items))
   return HttpResponse.json(cartResponse(items))
 }
+function invalidCartSession(request: Request) {
+  const expected = request.headers.get('X-Kurio-User-Id')
+  return !!expected && expected !== currentUserId()
+}
 function calculateQuote(items: StoredItem[], coupon: string): Quote | null {
   if (coupon && coupon !== 'KURIO10') return null
   const cart = cartResponse(items)
@@ -166,7 +170,7 @@ export const handlers = [
     const nft = nfts.find(item => item.id === params.id)
     return nft ? HttpResponse.json(nft) : HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
   }),
-  http.get('/api/cart', () => HttpResponse.json(cartResponse(readCart()))),
+  http.get('/api/cart', ({ request }) => invalidCartSession(request) ? HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 }) : HttpResponse.json(cartResponse(readCart()))),
   http.post('/api/wallet-connection', async ({ request }) => {
     const userId = currentUserId()
     if (!userId) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
@@ -177,9 +181,9 @@ export const handlers = [
     if (localStorage.getItem('kurio:scenario:wallet-refused') === '1') return HttpResponse.json({ message: 'Conexão recusada pela carteira simulada.' }, { status: 403 })
     return HttpResponse.json({ connected: true })
   }),
-  http.get('/api/favorites', () => {
+  http.get('/api/favorites', ({ request }) => {
     const userId = currentUserId()
-    if (!userId) return HttpResponse.json({ message: 'Entre para acessar seus favoritos.' }, { status: 401 })
+    if (!userId || invalidCartSession(request)) return HttpResponse.json({ message: 'Entre para acessar seus favoritos.' }, { status: 401 })
     try {
       const value: unknown = JSON.parse(localStorage.getItem(`kurio:favorites:v1:${userId}`) ?? '[]')
       return HttpResponse.json(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
@@ -206,10 +210,11 @@ export const handlers = [
     return HttpResponse.json(ids)
   }),
   http.post('/api/quote', async ({ request }) => {
+    if (invalidCartSession(request)) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
     const key = currentCartKey()
     let body: { coupon?: unknown }
     try { body = await request.json() as { coupon?: unknown } } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
-    if (key !== currentCartKey()) return HttpResponse.json({ message: 'Sessão alterada. Tente novamente.' }, { status: 409 })
+    if (invalidCartSession(request) || key !== currentCartKey()) return HttpResponse.json({ message: 'Sessão alterada. Tente novamente.' }, { status: 401 })
     if (body.coupon !== undefined && typeof body.coupon !== 'string') return HttpResponse.json({ message: 'Cupom inválido.' }, { status: 422 })
     const coupon = typeof body.coupon === 'string' ? body.coupon.trim().toUpperCase() : ''
     if (coupon === 'EXPIRADO') return HttpResponse.json({ message: 'Este cupom expirou.' }, { status: 422 })
@@ -217,6 +222,10 @@ export const handlers = [
     return HttpResponse.json(calculateQuote(readCart(key), coupon))
   }),
   http.post('/api/orders', async ({ request }) => {
+    if (localStorage.getItem('kurio:scenario:expire-on-next-order') === '1') {
+      localStorage.removeItem('kurio:scenario:expire-on-next-order')
+      expireSession()
+    }
     const userId = currentUserId()
     if (!userId) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
     const key = request.headers.get('Idempotency-Key')
@@ -250,22 +259,23 @@ export const handlers = [
     if (localStorage.getItem('kurio:scenario:order-timeout-once') === '1') { localStorage.removeItem('kurio:scenario:order-timeout-once'); await delay(11000) }
     return HttpResponse.json(order)
   }),
-  http.get('/api/orders/pending', () => {
+  http.get('/api/orders/pending', ({ request }) => {
     const userId = currentUserId()
-    if (!userId) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
+    if (!userId || invalidCartSession(request)) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
     return HttpResponse.json(reconcileOrders(userId).find(item => item.order.status === 'pending')?.order ?? null)
   }),
-  http.get('/api/orders/:id', ({ params }) => {
+  http.get('/api/orders/:id', ({ params, request }) => {
     const userId = currentUserId()
-    if (!userId) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
+    if (!userId || invalidCartSession(request)) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
     const order = settleOrder(userId, String(params.id))
     return order ? HttpResponse.json(order) : HttpResponse.json({ message: 'Pedido não encontrado.' }, { status: 404 })
   }),
   http.put('/api/cart/:id', async ({ params, request }) => {
+    if (invalidCartSession(request)) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
     const key = currentCartKey()
     let body: { quantity?: unknown }
     try { body = await request.json() as { quantity?: unknown } } catch { return HttpResponse.json({ message: 'Dados inválidos.' }, { status: 400 }) }
-    if (key !== currentCartKey()) return HttpResponse.json({ message: 'Sessão alterada. Tente novamente.' }, { status: 409 })
+    if (invalidCartSession(request) || key !== currentCartKey()) return HttpResponse.json({ message: 'Sessão alterada. Tente novamente.' }, { status: 401 })
     syncCatalog()
     const nft = nfts.find(item => item.id === params.id)
     if (!nft) return HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 })
@@ -274,5 +284,5 @@ export const handlers = [
     const items = readCart(key).filter(item => item.id !== nft.id)
     return saveCart([...items, { id: nft.id, quantity: body.quantity }], key)
   }),
-  http.delete('/api/cart/:id', ({ params }) => saveCart(readCart().filter(item => item.id !== params.id))),
+  http.delete('/api/cart/:id', ({ params, request }) => invalidCartSession(request) ? HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 }) : saveCart(readCart().filter(item => item.id !== params.id))),
 ]

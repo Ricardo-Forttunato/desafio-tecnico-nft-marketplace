@@ -6,11 +6,19 @@ import type { Order, OrderInput } from './types'
 import { useRealtime } from './realtime'
 
 type Attempt = { key: string; input: OrderInput }
+type CheckoutDraft = { name: string; email: string; slot: 'primary' | 'secondary' }
 const attemptKey = (id: string) => `kurio:checkout-attempt:${id}`
+const draftKey = (id: string) => `kurio:checkout-draft:${id}`
 function readAttempt(id: string): Attempt | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(attemptKey(id)) ?? 'null') as Attempt | null
     return value && value.input?.userId === id && typeof value.key === 'string' ? value : null
+  } catch { return null }
+}
+function readDraft(id: string): CheckoutDraft | null {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey(id)) ?? 'null') as CheckoutDraft | null
+    return draft && typeof draft.name === 'string' && typeof draft.email === 'string' && (draft.slot === 'primary' || draft.slot === 'secondary') ? draft : null
   } catch { return null }
 }
 function message(error: unknown) { return axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : 'Não foi possível concluir. Você pode recuperar esta tentativa sem criar outra compra.' }
@@ -18,8 +26,10 @@ function message(error: unknown) { return axios.isAxiosError(error) && typeof er
 export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder: (id: string) => void }) {
   const client = useQueryClient()
   const realtime = useRealtime()
+  const [draft, setDraft] = React.useState(() => readDraft(userId))
+  const formRef = React.useRef<HTMLFormElement>(null)
   const [attempt, setAttempt] = React.useState(() => readAttempt(userId))
-  const [slot, setSlot] = React.useState<'primary' | 'secondary'>('primary')
+  const [slot, setSlot] = React.useState<'primary' | 'secondary'>(() => readDraft(userId)?.slot ?? 'primary')
   const [connected, setConnected] = React.useState(false)
   const [collector, setCollector] = React.useState<{ name: string; email: string } | null>(null)
   const [reviewFingerprint, setReviewFingerprint] = React.useState('')
@@ -34,6 +44,7 @@ export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder:
     mutationFn: (value: Attempt) => createOrder(value.key, value.input),
     onSuccess: (result: Order) => {
       sessionStorage.removeItem(attemptKey(userId))
+      sessionStorage.removeItem(draftKey(userId))
       setAttempt(null)
       void client.invalidateQueries({ queryKey: ['cart', userId] })
       void client.invalidateQueries({ queryKey: ['pending-order', userId] })
@@ -53,6 +64,13 @@ export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder:
   if (cart.isPending || wallets.isPending || profile.isPending || pending.isPending) return <main className="shell detail"><div className="skeleton" aria-label="Carregando pagamento" /></main>
   if (cart.isError || wallets.isError || profile.isError || pending.isError) return <main className="shell detail"><h1>Pagamento</h1><p role="alert">Não foi possível carregar os dados.</p><button onClick={() => { void cart.refetch(); void wallets.refetch(); void profile.refetch(); void pending.refetch() }}>Tentar novamente</button></main>
   const unavailable = cart.data.items.some(item => item.quantity > item.nft.available)
+  function saveDraft(nextSlot = slot) {
+    if (!formRef.current) return
+    const form = new FormData(formRef.current)
+    const value: CheckoutDraft = { name: String(form.get('name') ?? ''), email: String(form.get('email') ?? ''), slot: nextSlot }
+    sessionStorage.setItem(draftKey(userId), JSON.stringify(value))
+    setDraft(value)
+  }
   function review(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!quote.data || !wallets.data?.[slot]) return
@@ -70,7 +88,7 @@ export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder:
   }
   return <main className="shell detail"><h1>Pagamento</h1>
     {attempt ? <section className="cart-summary"><h2>Recuperar tentativa</h2><p>Existe uma tentativa de compra em andamento. Recupere o resultado usando a mesma identificação.</p><button className="button" disabled={order.isPending} onClick={() => order.mutate(attempt)}>{order.isPending ? 'Consultando…' : 'Recuperar pedido'}</button>{order.isError && <p role="alert">{message(order.error)}</p>}</section> : pending.data ? <section className="cart-summary"><h2>Pedido em andamento</h2><p>Acompanhe o resultado antes de iniciar outra compra.</p><button className="button" onClick={() => { if (pending.data) openOrder(pending.data.id) }}>Acompanhar pedido</button></section> : !cart.data.items.length ? <p>Seu carrinho está vazio. <a href="/">Explorar NFTs</a></p> :
-    <div className="cart-layout"><div><h2>Dados do colecionador</h2><form className="account-form" onSubmit={review}><label>Nome de exibição<input name="name" defaultValue={profile.data.name} minLength={2} required /></label><label>E-mail<input name="email" type="email" defaultValue={profile.data.email} required /></label><button className="button" type="submit" disabled={!connected || !quote.data || quote.isFetching || !wallets.data[slot] || unavailable || realtime.synchronizing || !realtime.connected}>Revisar compra</button></form><h2>Carteira e rede</h2>{!wallets.data.primary && !wallets.data.secondary ? <p>Cadastre uma carteira para continuar. <a href="/carteiras">Cadastrar carteira</a></p> : <><label className="wallet-choice">Carteira<select value={slot} onChange={event => { setSlot(event.target.value as 'primary' | 'secondary'); setConnected(false); setCollector(null) }}><option value="primary" disabled={!wallets.data.primary}>{wallets.data.primary ? `Principal — ${wallets.data.primary.label}` : 'Selecione uma carteira'}</option>{wallets.data.secondary && <option value="secondary">Secundária — {wallets.data.secondary.label}</option>}</select></label>{!wallets.data[slot] && <p>Selecione uma carteira cadastrada.</p>}{wallets.data[slot] && <p>{wallets.data[slot]?.network} · {wallets.data[slot]?.address}</p>}<button disabled={!wallets.data[slot] || connection.isPending} onClick={() => { setCollector(null); if (connected) { setConnected(false); connection.reset() } else connection.mutate() }}>{connected ? 'Desconectar carteira' : 'Conectar carteira simulada'}</button>{connection.isError && <p role="alert">{message(connection.error)}</p>}<p role="status">{connected ? 'Carteira conectada (simulação).' : 'Carteira desconectada.'}</p></>}{collector && <section className="cart-summary"><h2>Revise seu pedido</h2>{reviewChanged && <p role="alert">Os dados mudaram. Revise a compra novamente.</p>}<p>{collector.name} · {collector.email}</p><p>{wallets.data[slot]?.label} · {wallets.data[slot]?.network}</p><button className="button" disabled={!connected || !quote.data || quote.isFetching || order.isPending || reviewChanged || unavailable || realtime.synchronizing || !realtime.connected} onClick={confirm}>Confirmar compra</button></section>}{order.isError && <p role="alert">{message(order.error)}</p>}</div>
+    <div className="cart-layout"><div><h2>Dados do colecionador</h2><form ref={formRef} className="account-form" onSubmit={review} onChange={() => saveDraft()}><label>Nome de exibição<input name="name" defaultValue={draft?.name ?? profile.data.name} minLength={2} required /></label><label>E-mail<input name="email" type="email" defaultValue={draft?.email ?? profile.data.email} required /></label><button className="button" type="submit" disabled={!connected || !quote.data || quote.isFetching || !wallets.data[slot] || unavailable || realtime.synchronizing || !realtime.connected}>Revisar compra</button></form><h2>Carteira e rede</h2>{!wallets.data.primary && !wallets.data.secondary ? <p>Cadastre uma carteira para continuar. <a href="/carteiras">Cadastrar carteira</a></p> : <><label className="wallet-choice">Carteira<select value={slot} onChange={event => { const selected = event.target.value as 'primary' | 'secondary'; saveDraft(selected); setSlot(selected); setConnected(false); setCollector(null) }}><option value="primary" disabled={!wallets.data.primary}>{wallets.data.primary ? `Principal — ${wallets.data.primary.label}` : 'Selecione uma carteira'}</option>{wallets.data.secondary && <option value="secondary">Secundária — {wallets.data.secondary.label}</option>}</select></label>{!wallets.data[slot] && <p>Selecione uma carteira cadastrada.</p>}{wallets.data[slot] && <p>{wallets.data[slot]?.network} · {wallets.data[slot]?.address}</p>}<button disabled={!wallets.data[slot] || connection.isPending} onClick={() => { setCollector(null); if (connected) { setConnected(false); connection.reset() } else connection.mutate() }}>{connected ? 'Desconectar carteira' : 'Conectar carteira simulada'}</button>{connection.isError && <p role="alert">{message(connection.error)}</p>}<p role="status">{connected ? 'Carteira conectada (simulação).' : 'Carteira desconectada.'}</p></>}{collector && <section className="cart-summary"><h2>Revise seu pedido</h2>{reviewChanged && <p role="alert">Os dados mudaram. Revise a compra novamente.</p>}<p>{collector.name} · {collector.email}</p><p>{wallets.data[slot]?.label} · {wallets.data[slot]?.network}</p><button className="button" disabled={!connected || !quote.data || quote.isFetching || order.isPending || reviewChanged || unavailable || realtime.synchronizing || !realtime.connected} onClick={confirm}>Confirmar compra</button></section>}{order.isError && <p role="alert">{message(order.error)}</p>}</div>
     <aside className="cart-summary"><h2>Seus NFTs</h2>{unavailable && <p role="alert">A quantidade solicitada excede a disponibilidade. Ajuste o carrinho antes de continuar.</p>}{cart.data.items.map(item => <p key={item.nft.id}>{item.nft.name} × {item.quantity} · {item.nft.price} ETH cada</p>)}{quote.isPending ? <div className="skeleton quote-skeleton" aria-label="Calculando resumo" /> : quote.isError ? <p role="alert">Não foi possível calcular a cotação. Volte ao carrinho e revise o cupom.</p> : <dl className="quote"><div><dt>Subtotal</dt><dd>{quote.data.subtotal} ETH</dd></div><div><dt>Desconto</dt><dd>− {quote.data.discount} ETH</dd></div><div><dt>Taxa de rede</dt><dd>{quote.data.networkFee} ETH</dd></div><div><dt>Total</dt><dd>{quote.data.total} ETH</dd></div></dl>}</aside></div>}
   </main>
 }

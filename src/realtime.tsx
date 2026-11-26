@@ -12,7 +12,7 @@ export function useRealtime() { return React.useContext(Context) }
 
 export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient()
-  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
+  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false, refetchInterval: query => query.state.data ? 15000 : false, refetchOnWindowFocus: 'always' })
   const userId = session.data?.id ?? null
   const [status, setStatus] = React.useState<InternalStatus>({ connected: false, synchronizing: false, notice: '', scope: undefined })
   React.useEffect(() => {

@@ -4,12 +4,12 @@ import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
 import { Heart, Search, ShoppingBag, UserRound, SlidersHorizontal } from 'lucide-react'
-import { getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
+import { configureSessionRecovery, getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
 import { CheckoutPage, ReceiptPage } from './checkout'
 import { RealtimeProvider, useRealtime } from './realtime'
-import type { Nft } from './types'
+import type { Nft, User } from './types'
 import './styles.css'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true } } })
@@ -50,9 +50,28 @@ function useCart() {
 }
 
 function clearPrivateCache() {
+  void queryClient.cancelQueries({ queryKey: ['session'] })
   void queryClient.cancelQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order', 'pending-order'].includes(String(query.queryKey[0])) })
   queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets', 'order', 'pending-order'].includes(String(query.queryKey[0])) })
 }
+
+configureSessionRecovery(
+  () => queryClient.getQueryData<User | null>(['session'])?.id ?? null,
+  (url, method) => {
+    const path = router.state.location.pathname
+    const nft = path.match(/^\/nft\/([^/]+)$/)
+    if (nft && url.startsWith('/favorites/') && method === 'put') sessionStorage.setItem('kurio:pending-favorite', decodeURIComponent(nft[1]))
+    else if (nft) sessionStorage.setItem('kurio:pending-account', `nft:${decodeURIComponent(nft[1])}`)
+    else if (path === '/pagamento' || path === '/perfil' || path === '/carteiras') sessionStorage.setItem('kurio:pending-account', path.slice(1))
+    else if (path === '/carrinho') sessionStorage.setItem('kurio:pending-account', 'carrinho')
+    else if (path.startsWith('/pedidos/')) sessionStorage.setItem('kurio:pending-account', `pedido:${decodeURIComponent(path.slice('/pedidos/'.length))}`)
+    else if (path === '/') sessionStorage.setItem('kurio:pending-catalog', router.state.location.searchStr)
+    sessionStorage.setItem('kurio:session-expired', '1')
+    clearPrivateCache()
+    queryClient.setQueryData(['session'], null)
+    void router.navigate({ to: '/entrar' })
+  },
+)
 
 function Layout() {
   const { cart, session } = useCart()
@@ -70,15 +89,23 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       clearPrivateCache()
       queryClient.setQueryData(['session'], user)
       const pending = sessionStorage.getItem('kurio:pending-favorite')
+      const destination = sessionStorage.getItem('kurio:pending-account')
+      const catalogSearch = sessionStorage.getItem('kurio:pending-catalog')
+      sessionStorage.removeItem('kurio:pending-account')
+      sessionStorage.removeItem('kurio:pending-catalog')
+      sessionStorage.removeItem('kurio:session-expired')
       if (pending) void router.navigate({ to: '/nft/$nftId', params: { nftId: pending } })
       else {
-        const destination = sessionStorage.getItem('kurio:pending-account')
-        sessionStorage.removeItem('kurio:pending-account')
         if (destination === 'perfil') void router.navigate({ to: '/perfil' })
         else if (destination === 'carteiras') void router.navigate({ to: '/carteiras' })
         else if (destination === 'pagamento') void router.navigate({ to: '/pagamento' })
+        else if (destination === 'carrinho') void router.navigate({ to: '/carrinho' })
+        else if (destination?.startsWith('nft:')) void router.navigate({ to: '/nft/$nftId', params: { nftId: destination.slice(4) } })
         else if (destination?.startsWith('pedido:')) void router.navigate({ to: '/pedidos/$orderId', params: { orderId: destination.slice(7) } })
-        else void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } })
+        else {
+          const params = new URLSearchParams(catalogSearch ?? '')
+          void router.navigate({ to: '/', search: { q: params.get('q') ?? '', collection: params.get('collection') ?? '', network: params.get('network') ?? '', sort: params.get('sort') ?? 'recent', page: Math.max(1, Number(params.get('page')) || 1) } })
+        }
       }
     },
   })
@@ -91,7 +118,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     auth.mutate({ name: String(values.get('name') ?? ''), email: String(values.get('email') ?? ''), password })
   }
   const error = message || (auth.isError ? (axios.isAxiosError(auth.error) ? auth.error.response?.data?.message ?? 'Não foi possível conectar. Tente novamente.' : 'Não foi possível conectar. Tente novamente.') : '')
-  return <main className="shell auth-page"><section className="auth-panel"><nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav><h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1><p>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</p><form onSubmit={submit} className="auth-form">{mode === 'register' && <><label htmlFor="name">Nome de usuário</label><input id="name" name="name" autoComplete="name" minLength={2} required /></>}<label htmlFor="email">E-mail</label><input id="email" name="email" type="email" autoComplete="email" required /><label htmlFor="password">Senha</label><input id="password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} />{mode === 'register' && <><label htmlFor="confirm">Confirmar senha</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /></>}{error && <p id="auth-error" role="alert">{error}</p>}<button className="button" type="submit" disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button></form></section></main>
+  return <main className="shell auth-page"><section className="auth-panel"><nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav><h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1><p>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</p>{sessionStorage.getItem('kurio:session-expired') === '1' && <p role="status">Sua sessão expirou. Entre novamente para continuar.</p>}<form onSubmit={submit} className="auth-form">{mode === 'register' && <><label htmlFor="name">Nome de usuário</label><input id="name" name="name" autoComplete="name" minLength={2} required /></>}<label htmlFor="email">E-mail</label><input id="email" name="email" type="email" autoComplete="email" required /><label htmlFor="password">Senha</label><input id="password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} />{mode === 'register' && <><label htmlFor="confirm">Confirmar senha</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /></>}{error && <p id="auth-error" role="alert">{error}</p>}<button className="button" type="submit" disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button></form></section></main>
 }
 
 function CheckoutRoutePage() {

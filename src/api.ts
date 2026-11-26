@@ -2,6 +2,31 @@ import axios from 'axios'
 import type { Cart, CatalogResponse, Nft, Order, OrderInput, Profile, Quote, User, Wallet, Wallets } from './types'
 
 const api = axios.create({ baseURL: '/api', timeout: 10000 })
+let getActiveUser: () => string | null = () => null
+let onSessionExpired: (url: string, method: string) => void = () => {}
+const requestUsers = new WeakMap<object, string | null>()
+
+export function configureSessionRecovery(getUser: () => string | null, onExpired: (url: string, method: string) => void) {
+  getActiveUser = getUser
+  onSessionExpired = onExpired
+}
+api.interceptors.request.use(config => {
+  const userId = getActiveUser()
+  requestUsers.set(config, userId)
+  if (userId) config.headers.set('X-Kurio-User-Id', userId)
+  return config
+})
+api.interceptors.response.use(response => response, error => {
+  if (axios.isAxiosError(error) && error.response?.status === 401 && error.config) {
+    const config = error.config
+    const userId = requestUsers.get(config)
+    const method = config.method?.toLowerCase() ?? 'get'
+    const url = config.url ?? ''
+    const isLogin = (url === '/session' && method !== 'get') || url === '/users'
+    if (userId && userId === getActiveUser() && !isLogin) onSessionExpired(url, method)
+  }
+  return Promise.reject(error)
+})
 export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number }
 export async function getCatalog(search: CatalogSearch, signal: AbortSignal): Promise<CatalogResponse> {
   const { data } = await api.get<CatalogResponse>('/nfts', { params: search, signal })

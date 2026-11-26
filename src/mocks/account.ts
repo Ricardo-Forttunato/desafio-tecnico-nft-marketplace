@@ -9,6 +9,10 @@ function read<T>(key: string, fallback: T): T {
 }
 export function walletsFor(userId: string): Wallets { return read<Wallets>(walletsKey(userId), { primary: null, secondary: null }) }
 function denied() { return HttpResponse.json({ message: 'Sessão expirada ou alterada.' }, { status: 401 }) }
+function mismatched(request: Request, userId: string) {
+  const expected = request.headers.get('X-Kurio-User-Id')
+  return !!expected && expected !== userId
+}
 async function parse(request: Request): Promise<Record<string, unknown>> {
   try { const body: unknown = await request.json(); return body && typeof body === 'object' ? body as Record<string, unknown> : {} } catch { return {} }
 }
@@ -21,9 +25,9 @@ function walletValid(value: unknown): value is Wallet {
   return false
 }
 export const accountHandlers = [
-  http.get('/api/profile', () => {
+  http.get('/api/profile', ({ request }) => {
     const user = currentUser()
-    if (!user) return denied()
+    if (!user || mismatched(request, user.id)) return denied()
     return HttpResponse.json(read<Profile>(profileKey(user.id), { name: user.name, username: '', email: user.email, ens: '', walletNickname: '', avatar: null }))
   }),
   http.put('/api/profile', async ({ request }) => {
@@ -37,9 +41,9 @@ export const accountHandlers = [
     localStorage.setItem(profileKey(id), JSON.stringify(saved))
     return HttpResponse.json(saved)
   }),
-  http.get('/api/wallets', () => {
+  http.get('/api/wallets', ({ request }) => {
     const id = currentUserId()
-    return id ? HttpResponse.json(walletsFor(id)) : denied()
+    return id && !mismatched(request, id) ? HttpResponse.json(walletsFor(id)) : denied()
   }),
   http.put('/api/wallets/:slot', async ({ params, request }) => {
     const id = currentUserId()
