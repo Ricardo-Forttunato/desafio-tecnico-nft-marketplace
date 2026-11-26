@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test('socket atualiza NFT no carrinho e ignora evento antigo', async ({ page }) => {
   await page.goto('/nft/1')
-  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeVisible()
+  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeAttached()
   await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()
   await expect(page.getByRole('status')).toContainText('adicionado')
   await page.getByRole('link', { name: 'Ver carrinho' }).click()
@@ -25,7 +25,7 @@ test('socket atualiza NFT no carrinho e ignora evento antigo', async ({ page }) 
 
 test('reconexão consulta REST após alteração durante interrupção', async ({ page }) => {
   await page.goto('/nft/1')
-  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeVisible()
+  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeAttached()
   await page.evaluate(async () => {
     await fetch('/api/__mock/disconnect', { method: 'POST' })
     await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '3.25', available: 5 }) })

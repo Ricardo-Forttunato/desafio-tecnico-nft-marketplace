@@ -27,7 +27,7 @@ api.interceptors.response.use(response => response, error => {
   }
   return Promise.reject(error)
 })
-export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number }
+export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number; minPrice?: string; maxPrice?: string }
 export async function getCatalog(search: CatalogSearch, signal: AbortSignal): Promise<CatalogResponse> {
   const { data } = await api.get<CatalogResponse>('/nfts', { params: search, signal })
   return data

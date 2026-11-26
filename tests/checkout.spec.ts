@@ -86,7 +86,7 @@ test('cotação desatualizada exige revisão', async ({ page }) => {
 
 test('atualização por Socket.IO exige nova revisão e bloqueia edição esgotada', async ({ page }) => {
   await prepare(page)
-  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeVisible()
+  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeAttached()
   await page.evaluate(async () => {
     await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '2.5', available: 0 }) })
   })

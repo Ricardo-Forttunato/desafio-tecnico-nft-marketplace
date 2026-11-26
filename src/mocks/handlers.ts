@@ -6,7 +6,7 @@ import { accountHandlers, walletsFor } from './account'
 import { broadcast, interruptSockets, socketHandler } from './socket'
 
 const names = ['Emerald Ape #042', 'Sage Nomad #009', 'Neon Vessel #552', 'Cosmic Bloom #118', 'Violet Nomad #314', 'Ivory Baron #088', 'Golden Beat #207', 'Golden Echo #041', 'Golden Signal #160', 'Emerald Origin #011', 'Sage Dream #036', 'Neon Night #012']
-const images = ['emerald', 'sage', 'neon', 'sage', 'sage', 'neon', 'golden', 'golden', 'golden', 'emerald', 'sage', 'neon']
+const images = ['nft-03', 'nft-04', 'nft-05', 'nft-06', 'nft-07', 'nft-08', 'nft-09', 'nft-10', 'nft-11', 'nft-03', 'nft-04', 'nft-05']
 const prices = ['1.19', '1.69', '1.99', '1.29', '1.39', '1.79', '0.99', '0.89', '0.39', '2.19', '0.79', '1.49']
 const fixtures: Nft[] = names.map((name, i) => ({
   id: String(i + 1), name, price: prices[i], image: `/assets/${images[i]}.png`,
@@ -178,13 +178,23 @@ export const handlers = [
     const q = (params.get('q') ?? '').trim().toLocaleLowerCase('pt-BR')
     const collection = params.get('collection') ?? ''
     const network = params.get('network') ?? ''
+    const minPrice = params.get('minPrice') ?? ''
+    const maxPrice = params.get('maxPrice') ?? ''
+    let min: bigint | null = null
+    let max: bigint | null = null
+    try {
+      if (minPrice) min = parseEth(minPrice)
+      if (maxPrice) max = parseEth(maxPrice)
+    } catch { return HttpResponse.json({ message: 'Faixa de preço inválida.' }, { status: 422 }) }
+    if (min !== null && max !== null && min > max) return HttpResponse.json({ message: 'A faixa de preço é inválida.' }, { status: 422 })
     const sort = params.get('sort') ?? 'recent'
     const requestedPage = Number(params.get('page') ?? 1)
     const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
     const filtered = nfts.filter(nft => nft.name.toLocaleLowerCase('pt-BR').includes(q) &&
-      (!collection || nft.collection === collection) && (!network || nft.network === network))
-    if (sort === 'price-asc') filtered.sort((a, b) => Number(a.price) - Number(b.price))
-    if (sort === 'price-desc') filtered.sort((a, b) => Number(b.price) - Number(a.price))
+      (!collection || nft.collection === collection) && (!network || nft.network === network) &&
+      (min === null || parseEth(nft.price) >= min) && (max === null || parseEth(nft.price) <= max))
+    if (sort === 'price-asc') filtered.sort((a, b) => parseEth(a.price) < parseEth(b.price) ? -1 : parseEth(a.price) > parseEth(b.price) ? 1 : 0)
+    if (sort === 'price-desc') filtered.sort((a, b) => parseEth(a.price) > parseEth(b.price) ? -1 : parseEth(a.price) < parseEth(b.price) ? 1 : 0)
     return HttpResponse.json({ items: filtered.slice((page - 1) * 9, page * 9), total: filtered.length, page, pages: Math.ceil(filtered.length / 9) })
   }),
   http.get('/api/nfts/:id', async ({ params }) => {

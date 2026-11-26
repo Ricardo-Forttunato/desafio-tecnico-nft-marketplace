@@ -9,21 +9,33 @@ import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
 import { CheckoutPage, ReceiptPage } from './checkout'
 import { RealtimeProvider, useRealtime } from './realtime'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
 import type { Nft, User } from './types'
+import '@fontsource-variable/roboto-mono'
 import './styles.css'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true } } })
+function priceParameter(value: unknown): string {
+  return typeof value === 'string' && /^\d+(\.\d{1,18})?$/.test(value) ? value : ''
+}
 const rootRoute = createRootRoute({ component: Layout, notFoundComponent: () => <main className="shell"><h1>Página não encontrada</h1><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Voltar ao início</Link></main> })
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  validateSearch: (raw: Record<string, unknown>): CatalogSearch => ({
-    q: typeof raw.q === 'string' ? raw.q : '',
-    collection: typeof raw.collection === 'string' ? raw.collection : '',
-    network: typeof raw.network === 'string' ? raw.network : '',
-    sort: typeof raw.sort === 'string' ? raw.sort : 'recent',
-    page: Number.isInteger(Number(raw.page)) && Number(raw.page) > 0 ? Number(raw.page) : 1,
-  }),
+  validateSearch: (raw: Record<string, unknown>): CatalogSearch => {
+    const minPrice = priceParameter(raw.minPrice)
+    const maxPrice = priceParameter(raw.maxPrice)
+    const validRange = !minPrice || !maxPrice || parseEth(minPrice) <= parseEth(maxPrice)
+    return {
+      q: typeof raw.q === 'string' ? raw.q : '',
+      collection: typeof raw.collection === 'string' ? raw.collection : '',
+      network: typeof raw.network === 'string' ? raw.network : '',
+      sort: typeof raw.sort === 'string' ? raw.sort : 'recent',
+      page: Number.isInteger(Number(raw.page)) && Number(raw.page) > 0 ? Number(raw.page) : 1,
+      minPrice: validRange ? minPrice : '',
+      maxPrice: validRange ? maxPrice : '',
+    }
+  },
   component: Home,
 })
 const detailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/nft/$nftId', component: Detail })
@@ -39,7 +51,17 @@ const profileRoute = createRoute({ getParentRoute: () => rootRoute, path: '/perf
 const walletsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/carteiras', beforeLoad: () => requireAccount('carteiras'), component: () => <AccountPage page="carteiras" /> })
 const checkoutRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pagamento', beforeLoad: () => requireAccount('pagamento'), component: CheckoutRoutePage })
 const orderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pedidos/$orderId', beforeLoad: ({ params }) => requireAccount(`pedido:${params.orderId}`), component: OrderRoutePage })
-const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute, profileRoute, walletsRoute, checkoutRoute, orderRoute]), defaultPreload: 'intent' })
+const router = createRouter({
+  routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute, profileRoute, walletsRoute, checkoutRoute, orderRoute]),
+  defaultPreload: 'intent',
+  parseSearch: input => Object.fromEntries(new URLSearchParams(input)),
+  stringifySearch: search => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(search)) if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
+    const result = params.toString()
+    return result ? `?${result}` : ''
+  },
+})
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
 function useCart() {
@@ -78,7 +100,7 @@ function Layout() {
   const realtime = useRealtime()
   const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null); if (router.state.location.pathname === '/perfil' || router.state.location.pathname === '/carteiras') void router.navigate({ to: '/' , search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } }) } })
   const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
-  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><Search size={20} /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><ShoppingBag size={20} /> <span aria-hidden="true">{count}</span></Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><UserRound size={20} /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><UserRound size={20} /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<span className="shell connection-state">{realtime.connected ? 'Atualizações em tempo real conectadas' : 'Tempo real desconectado'}</span>{realtime.notice && <p className="shell realtime-notice" role="status">{realtime.notice}</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
+  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><Search size={20} /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><ShoppingBag size={20} /> <span aria-hidden="true">{count}</span></Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><UserRound size={20} /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><UserRound size={20} /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<span className={realtime.connected ? 'sr-only' : 'shell connection-state'}>{realtime.connected ? 'Atualizações em tempo real conectadas' : 'Tempo real desconectado'}</span>{realtime.notice && <p className="shell realtime-notice" role="status">{realtime.notice}</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
 }
 
 function AuthPage({ mode }: { mode: 'login' | 'register' }) {
@@ -104,7 +126,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         else if (destination?.startsWith('pedido:')) void router.navigate({ to: '/pedidos/$orderId', params: { orderId: destination.slice(7) } })
         else {
           const params = new URLSearchParams(catalogSearch ?? '')
-          void router.navigate({ to: '/', search: { q: params.get('q') ?? '', collection: params.get('collection') ?? '', network: params.get('network') ?? '', sort: params.get('sort') ?? 'recent', page: Math.max(1, Number(params.get('page')) || 1) } })
+          void router.navigate({ to: '/', search: { q: params.get('q') ?? '', collection: params.get('collection') ?? '', network: params.get('network') ?? '', sort: params.get('sort') ?? 'recent', page: Math.max(1, Number(params.get('page')) || 1), minPrice: params.get('minPrice') ?? '', maxPrice: params.get('maxPrice') ?? '' } })
         }
       }
     },
@@ -141,19 +163,71 @@ function NftCard({ nft }: { nft: Nft }) {
   return <article className="card"><Link to="/nft/$nftId" params={{ nftId: nft.id }}><div className="card-image"><img src={nft.image} alt={`Arte digital ${nft.name}`} loading="lazy" /></div><h3>{nft.name}</h3><strong>{nft.price} ETH</strong></Link></article>
 }
 
+function subscribeMobile(callback: () => void) {
+  const media = window.matchMedia('(max-width: 800px)')
+  media.addEventListener('change', callback)
+  return () => media.removeEventListener('change', callback)
+}
+function isMobileViewport() { return window.matchMedia('(max-width: 800px)').matches }
+
+function CatalogFilters({ search, update }: { search: CatalogSearch; update: (value: Partial<CatalogSearch>) => void }) {
+  const [error, setError] = React.useState('')
+  function applyPrice(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const minPrice = String(form.get('minPrice') ?? '').trim()
+    const maxPrice = String(form.get('maxPrice') ?? '').trim()
+    if ((minPrice && !priceParameter(minPrice)) || (maxPrice && !priceParameter(maxPrice))) {
+      setError('Use valores decimais com até 18 casas.')
+      return
+    }
+    if (minPrice && maxPrice && parseEth(minPrice) > parseEth(maxPrice)) {
+      setError('O preço mínimo não pode ser maior que o máximo.')
+      return
+    }
+    setError('')
+    update({ minPrice, maxPrice })
+  }
+  return <div className="filters">
+    <label htmlFor="collection">Coleções</label>
+    <select id="collection" value={search.collection} onChange={event => update({ collection: event.target.value })}>
+      <option value="">Todas as coleções</option><option>Arte digital</option><option>Fotografia</option><option>Colecionáveis</option>
+    </select>
+    <form key={`${search.minPrice ?? ''}:${search.maxPrice ?? ''}`} className="price-filter" onSubmit={applyPrice} noValidate>
+      <h2>Faixa de preço</h2>
+      <label htmlFor="min-price">Preço mínimo em ETH</label>
+      <input id="min-price" name="minPrice" inputMode="decimal" defaultValue={search.minPrice ?? ''} placeholder="0.00" aria-describedby={error ? 'price-error' : undefined} />
+      <label htmlFor="max-price">Preço máximo em ETH</label>
+      <input id="max-price" name="maxPrice" inputMode="decimal" defaultValue={search.maxPrice ?? ''} placeholder="Sem limite" aria-describedby={error ? 'price-error' : undefined} />
+      {error && <p id="price-error" role="alert">{error}</p>}
+      <button className="filter-apply" type="submit">Aplicar</button>
+    </form>
+    <label htmlFor="network">Rede</label>
+    <select id="network" value={search.network} onChange={event => update({ network: event.target.value })}>
+      <option value="">Todas as redes</option><option>Ethereum</option><option>Polygon</option>
+    </select>
+    <button className="text-button" type="button" onClick={() => { setError(''); update({ collection: '', network: '', minPrice: '', maxPrice: '' }) }}>Limpar filtros</button>
+  </div>
+}
+
 function Home() {
   const search = indexRoute.useSearch()
   const navigate = indexRoute.useNavigate()
+  const isMobile = React.useSyncExternalStore(subscribeMobile, isMobileViewport, () => false)
   const query = useQuery({ queryKey: ['nfts', search], queryFn: ({ signal }) => getCatalog(search, signal) })
   const update = (values: Partial<CatalogSearch>) => navigate({ search: old => ({ ...old, ...values, page: values.page ?? 1 }) })
   return <main className="shell">
-    <section className="hero"><div><p className="eyebrow">Bem-vindo à Kurio</p><h1>SEJA DONO DO FUTURO<br />DA ARTE DIGITAL</h1><p>Descubra NFTs selecionados de criadores emergentes e consagrados. Colecione arte digital rara, apoie artistas e tenha uma parte da cultura da internet.</p><a className="button" href="#catalogo">EXPLORAR</a></div><img src="/assets/hero.png" alt="Macaco digital com óculos e jaqueta verde" /></section>
+    <section className="hero"><div><p className="eyebrow">Bem-vindo à Kurio</p><h1><span className="desktop-hero-copy">SEJA DONO DO FUTURO<br />DA ARTE DIGITAL</span><span className="mobile-hero-copy">SEJA DONO DA<br />CULTURA DIGITAL</span></h1><p className="desktop-hero-copy">Descubra NFTs selecionados de criadores emergentes e consagrados. Colecione arte digital rara, apoie artistas e tenha uma parte da cultura da internet.</p><p className="mobile-hero-copy">Descubra NFTs selecionados de criadores do mundo todo.</p><a className="button" href="#catalogo">EXPLORAR</a></div><img src="/assets/hero.png" alt="Macaco digital com óculos e jaqueta verde" /></section>
     <section className="catalog" id="catalogo" aria-label="Catálogo de NFTs">
-      <aside className="filters"><h2>Filtros</h2><label htmlFor="collection">Coleções</label><select id="collection" value={search.collection} onChange={e => update({ collection: e.target.value })}><option value="">Todas as coleções</option><option>Arte digital</option><option>Fotografia</option><option>Colecionáveis</option></select><label htmlFor="network">Rede</label><select id="network" value={search.network} onChange={e => update({ network: e.target.value })}><option value="">Todas as redes</option><option>Ethereum</option><option>Polygon</option></select><button className="text-button" onClick={() => update({ collection: '', network: '' })}>Limpar filtros</button></aside>
-      <div><div className="catalog-tools"><div><span className="active-tab">Todos os NFTs</span> <SlidersHorizontal className="filter-icon" size={18} /></div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>
+      {!isMobile && <aside className="catalog-sidebar"><CatalogFilters search={search} update={update} /><section className="featured-nft"><h2>NFT em destaque</h2><p>Oferta limitada</p><Link to="/nft/$nftId" params={{ nftId: '2' }}><img src="/assets/nft-18.png" alt="Conheça o NFT Sage Nomad" loading="lazy" /></Link></section></aside>}
+      <div><div className="catalog-tools"><div><span className="active-tab">Todos os NFTs</span>{isMobile && <Dialog><DialogTrigger className="filter-trigger"><SlidersHorizontal size={18} /> Filtros</DialogTrigger><DialogContent><DialogTitle>Filtros</DialogTitle><DialogDescription>Combine coleção, faixa de preço e rede.</DialogDescription><CatalogFilters search={search} update={update} /><DialogClose className="button">Ver resultados</DialogClose></DialogContent></Dialog>}</div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>
       <label className="search" htmlFor="busca"><Search size={19} /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label>
       {query.isPending ? <div className="grid" aria-label="Carregando catálogo">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton" />)}</div> : query.isError ? <div role="alert"><p>Não foi possível carregar os NFTs.</p><button onClick={() => query.refetch()}>Tentar novamente</button></div> : query.data.items.length === 0 ? <p role="status">Nenhum NFT encontrado para estes filtros.</p> : <><p className="result-count" aria-live="polite">{query.data.total} NFTs encontrados {query.isFetching ? '· Atualizando…' : ''}</p><div className="grid">{query.data.items.map(nft => <NftCard key={nft.id} nft={nft} />)}</div><nav className="pagination" aria-label="Paginação">{Array.from({ length: query.data.pages }, (_, i) => <button key={i} aria-current={search.page === i + 1 ? 'page' : undefined} onClick={() => update({ page: i + 1 })}>{i + 1}</button>)}</nav></>}
       </div>
+    </section>
+    <section className="promotions" aria-label="Destaques do catálogo">
+      <article><img src="/assets/nft-17.png" alt="" loading="lazy" /><div><h2>Lançamentos gênesis de edição limitada</h2><p>Colecione edições escassas diretamente dos criadores antes da revelação pública.</p><a className="button" href="#catalogo">Explorar</a></div></article>
+      <article><img src="/assets/nft-16.png" alt="" loading="lazy" /><div><h2>Arte digital selecionada e muito mais</h2><p>Explore novos artistas, coleções verificadas e obras digitais.</p><a className="button" href="#catalogo">Explorar</a></div></article>
     </section>
   </main>
 }

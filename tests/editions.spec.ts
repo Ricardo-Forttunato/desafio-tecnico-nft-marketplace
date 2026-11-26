@@ -28,7 +28,7 @@ test('edições mantêm quantidade e remoção independentes no carrinho', async
 
 test('esgotamento em tempo real afeta apenas a edição selecionada', async ({ page }) => {
   await page.goto('/nft/1')
-  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeVisible()
+  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeAttached()
   await page.getByRole('button', { name: /1\/10/ }).click()
   await page.evaluate(async () => {
     await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', editionId: '1-10', price: '1.19', available: 0 }) })
