@@ -33,6 +33,11 @@ async function users(): Promise<StoredUser[]> {
   return initial
 }
 function publicUser(user: StoredUser): User { return { id: user.id, name: user.name, email: user.email } }
+export function currentUser(): User | null {
+  const id = currentUserId()
+  const user = readUsers().find(item => item.id === id)
+  return user ? publicUser(user) : null
+}
 function createSession(user: StoredUser, mergeGuestCart: (userId: string) => void) {
   mergeGuestCart(user.id)
   localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id, expiresAt: Date.now() + SESSION_DURATION } satisfies Session))
@@ -74,4 +79,21 @@ export const createAuthHandlers = (mergeGuestCart: (userId: string) => void) => 
     return createSession(user, mergeGuestCart)
   }),
   http.delete('/api/session', () => { localStorage.removeItem(SESSION_KEY); return new HttpResponse(null, { status: 204 }) }),
+  http.put('/api/password', async ({ request }) => {
+    const id = currentUserId()
+    if (!id) return HttpResponse.json({ message: 'Sessão expirada.' }, { status: 401 })
+    const body = await requestBody(request)
+    if (id !== currentUserId() || body.userId !== id) return HttpResponse.json({ message: 'Sessão alterada.' }, { status: 401 })
+    const current = typeof body.currentPassword === 'string' ? body.currentPassword : ''
+    const next = typeof body.newPassword === 'string' ? body.newPassword : ''
+    if (next.length < 8) return HttpResponse.json({ message: 'A nova senha precisa ter ao menos 8 caracteres.' }, { status: 422 })
+    const all = readUsers()
+    const user = all.find(item => item.id === id)
+    if (!user || await hashPassword(current, user.salt) !== user.passwordHash) return HttpResponse.json({ message: 'Senha atual incorreta.' }, { status: 422 })
+    const salt = crypto.randomUUID()
+    const passwordHash = await hashPassword(next, salt)
+    if (id !== currentUserId()) return HttpResponse.json({ message: 'Sessão alterada.' }, { status: 401 })
+    localStorage.setItem(USERS_KEY, JSON.stringify(readUsers().map(item => item.id === id ? { ...item, salt, passwordHash } : item)))
+    return new HttpResponse(null, { status: 204 })
+  }),
 ]

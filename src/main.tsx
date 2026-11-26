@@ -2,10 +2,11 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
-import { createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
 import { Heart, Search, ShoppingBag, UserRound, SlidersHorizontal } from 'lucide-react'
 import { getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
+import { ProfilePage, WalletsPage } from './account'
 import type { Nft } from './types'
 import './styles.css'
 
@@ -27,7 +28,14 @@ const detailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/nft/$
 const cartRoute = createRoute({ getParentRoute: () => rootRoute, path: '/carrinho', component: CartPage })
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/entrar', component: () => <AuthPage mode="login" /> })
 const registerRoute = createRoute({ getParentRoute: () => rootRoute, path: '/cadastro', component: () => <AuthPage mode="register" /> })
-const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute]), defaultPreload: 'intent' })
+async function requireAccount(next: 'perfil' | 'carteiras') {
+  const user = await getSession(new AbortController().signal)
+  queryClient.setQueryData(['session'], user)
+  if (!user) { sessionStorage.setItem('kurio:pending-account', next); throw redirect({ to: '/entrar' }) }
+}
+const profileRoute = createRoute({ getParentRoute: () => rootRoute, path: '/perfil', beforeLoad: () => requireAccount('perfil'), component: () => <AccountPage page="perfil" /> })
+const walletsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/carteiras', beforeLoad: () => requireAccount('carteiras'), component: () => <AccountPage page="carteiras" /> })
+const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute, profileRoute, walletsRoute]), defaultPreload: 'intent' })
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
 function useCart() {
@@ -38,15 +46,15 @@ function useCart() {
 }
 
 function clearPrivateCache() {
-  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote', 'favorites'].includes(String(query.queryKey[0])) })
-  queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites'].includes(String(query.queryKey[0])) })
+  void queryClient.cancelQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets'].includes(String(query.queryKey[0])) })
+  queryClient.removeQueries({ predicate: query => ['cart', 'quote', 'favorites', 'profile', 'wallets'].includes(String(query.queryKey[0])) })
 }
 
 function Layout() {
   const { cart, session } = useCart()
-  const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null) } })
+  const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null); if (router.state.location.pathname === '/perfil' || router.state.location.pathname === '/carteiras') void router.navigate({ to: '/' , search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } }) } })
   const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
-  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><Search size={20} /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><ShoppingBag size={20} /> <span aria-hidden="true">{count}</span></Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><span className="session-name">{session.data.name}</span><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><UserRound size={20} /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
+  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><Search size={20} /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><ShoppingBag size={20} /> <span aria-hidden="true">{count}</span></Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><UserRound size={20} /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><UserRound size={20} /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
 }
 
 function AuthPage({ mode }: { mode: 'login' | 'register' }) {
@@ -58,7 +66,13 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       queryClient.setQueryData(['session'], user)
       const pending = sessionStorage.getItem('kurio:pending-favorite')
       if (pending) void router.navigate({ to: '/nft/$nftId', params: { nftId: pending } })
-      else void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } })
+      else {
+        const destination = sessionStorage.getItem('kurio:pending-account')
+        sessionStorage.removeItem('kurio:pending-account')
+        if (destination === 'perfil') void router.navigate({ to: '/perfil' })
+        else if (destination === 'carteiras') void router.navigate({ to: '/carteiras' })
+        else void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } })
+      }
     },
   })
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -71,6 +85,12 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }
   const error = message || (auth.isError ? (axios.isAxiosError(auth.error) ? auth.error.response?.data?.message ?? 'Não foi possível conectar. Tente novamente.' : 'Não foi possível conectar. Tente novamente.') : '')
   return <main className="shell auth-page"><section className="auth-panel"><nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav><h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1><p>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</p><form onSubmit={submit} className="auth-form">{mode === 'register' && <><label htmlFor="name">Nome de usuário</label><input id="name" name="name" autoComplete="name" minLength={2} required /></>}<label htmlFor="email">E-mail</label><input id="email" name="email" type="email" autoComplete="email" required /><label htmlFor="password">Senha</label><input id="password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} />{mode === 'register' && <><label htmlFor="confirm">Confirmar senha</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /></>}{error && <p id="auth-error" role="alert">{error}</p>}<button className="button" type="submit" disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button></form></section></main>
+}
+
+function AccountPage({ page }: { page: 'perfil' | 'carteiras' }) {
+  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
+  if (!session.data) return <main className="shell detail"><p>Entre para acessar sua conta.</p><Link to="/entrar">Entrar</Link></main>
+  return <main className="shell account-layout"><nav className="account-nav" aria-label="Minha conta"><h2>Meu perfil</h2><Link to="/perfil">Dados do perfil</Link><Link to="/carteiras">Carteiras</Link></nav><div>{page === 'perfil' ? <ProfilePage userId={session.data.id} /> : <WalletsPage userId={session.data.id} />}</div></main>
 }
 
 function NftCard({ nft }: { nft: Nft }) {

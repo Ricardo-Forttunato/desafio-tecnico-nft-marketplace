@@ -1,5 +1,5 @@
 import axios from 'axios'
-import type { Cart, CatalogResponse, Nft, Quote, User } from './types'
+import type { Cart, CatalogResponse, Nft, Profile, Quote, User, Wallet, Wallets } from './types'
 
 const api = axios.create({ baseURL: '/api', timeout: 10000 })
 export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number }
@@ -40,3 +40,8 @@ export async function getFavorites(signal: AbortSignal): Promise<string[]> {
 export async function setFavorite(id: string, favorite: boolean, userId: string): Promise<string[]> {
   return (await api.put<string[]>(`/favorites/${encodeURIComponent(id)}`, { favorite, userId })).data
 }
+export async function getProfile(signal: AbortSignal): Promise<Profile> { return (await api.get<Profile>('/profile', { signal })).data }
+export async function updateProfile(userId: string, profile: Profile): Promise<Profile> { return (await api.put<Profile>('/profile', { userId, profile })).data }
+export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> { await api.put('/password', { userId, currentPassword, newPassword }) }
+export async function getWallets(signal: AbortSignal): Promise<Wallets> { return (await api.get<Wallets>('/wallets', { signal })).data }
+export async function updateWallet(userId: string, slot: 'primary' | 'secondary', wallet: Wallet): Promise<Wallets> { return (await api.put<Wallets>(`/wallets/${slot}`, { userId, wallet })).data }

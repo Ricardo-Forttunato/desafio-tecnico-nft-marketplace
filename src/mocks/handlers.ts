@@ -2,6 +2,7 @@ import { http, HttpResponse, delay } from 'msw'
 import type { CartItem, Nft } from '../types'
 import { formatEth, parseEth } from '../money'
 import { createAuthHandlers, currentUserId } from './auth'
+import { accountHandlers } from './account'
 
 const names = ['Emerald Ape #042', 'Sage Nomad #009', 'Neon Vessel #552', 'Cosmic Bloom #118', 'Violet Nomad #314', 'Ivory Baron #088', 'Golden Beat #207', 'Golden Echo #041', 'Golden Signal #160', 'Emerald Origin #011', 'Sage Dream #036', 'Neon Night #012']
 const images = ['emerald', 'sage', 'neon', 'sage', 'sage', 'neon', 'golden', 'golden', 'golden', 'emerald', 'sage', 'neon']
@@ -55,6 +56,7 @@ function saveCart(items: StoredItem[], key = currentCartKey()) {
 
 export const handlers = [
   ...createAuthHandlers(mergeGuestCart),
+  ...accountHandlers,
   http.get('/api/nfts', async ({ request }) => {
     await delay(250)
     const params = new URL(request.url).searchParams
