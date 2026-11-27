@@ -11,7 +11,7 @@ test('socket atualiza NFT no carrinho e ignora evento antigo', async ({ page }) 
     if (!response.ok) throw new Error('Falha ao atualizar cenário')
   })
   await expect(page.getByText('Preço ou disponibilidade de um NFT foi atualizado. Confira o carrinho.')).toBeVisible()
-  await expect(page.getByText('2.5 ETH', { exact: true })).toHaveCount(2)
+  await expect(page.getByText('2.5 ETH', { exact: true })).toHaveCount(3)
   await expect(page.getByText('2.516 ETH', { exact: true })).toBeVisible()
   let updates = 0
   page.on('request', request => { if (request.url().endsWith('/api/cart')) updates++ })

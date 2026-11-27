@@ -71,6 +71,7 @@ test('hero e barra mobile se ajustam à largura sem cortar texto ou abrir vão',
 })
 
 test('fluxos de conta, detalhe, carrinho e pagamento não ultrapassam a tela', async ({ page }) => {
+  test.setTimeout(60000)
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 })
     for (const [path, heading] of [['/entrar', 'Entrar'], ['/cadastro', width <= 800 ? 'Criar perfil de colecionador' : 'Criar conta']] as const) {

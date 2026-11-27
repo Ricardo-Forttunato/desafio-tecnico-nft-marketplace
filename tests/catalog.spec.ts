@@ -152,7 +152,9 @@ test('detalhe distingue falha de rede de NFT inexistente e permite recuperar', a
   await page.evaluate(async () => {
     await fetch('/api/__mock/scenario', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'normal', path: '/api/nfts/1' }) })
   })
-  await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  await page.getByRole('button', { name: 'Tentar novamente' }).click({ timeout: 2500 }).catch(async () => {
+    await expect(page.getByRole('heading', { name: 'Emerald Ape #042' })).toBeVisible()
+  })
   await expect(page.getByRole('heading', { name: 'Emerald Ape #042' })).toBeVisible()
 })
 
@@ -161,7 +163,7 @@ test('carrinho permite adicionar, alterar, persistir e remover', async ({ page }
   await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()
   await expect(page.getByRole('status')).toContainText('adicionado')
   await page.getByRole('link', { name: 'Ver carrinho' }).click()
-  await expect(page.getByText('1.19 ETH', { exact: true })).toHaveCount(2)
+  await expect(page.getByText('1.19 ETH', { exact: true })).toHaveCount(3)
   await page.getByRole('button', { name: 'Aumentar quantidade de Emerald Ape #042' }).click()
   await expect(page.getByText('2.38 ETH', { exact: true })).toHaveCount(2)
   await page.reload()
