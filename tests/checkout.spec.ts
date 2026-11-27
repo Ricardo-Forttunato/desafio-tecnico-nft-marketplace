@@ -32,6 +32,26 @@ test('alterar dados após revisão exige nova revisão', async ({ page }) => {
   await expect(page.getByText('Outro nome · ana@kurio.test')).toBeVisible()
 })
 
+test('dados complementares do colecionador sobrevivem à atualização e ficam no pedido', async ({ page }) => {
+  await prepare(page)
+  await page.getByLabel('Nome de usuário').fill('colecionadora')
+  await page.getByLabel('Observação do colecionador (opcional)').fill('Minha primeira coleção')
+  await page.reload()
+  await expect(page.getByLabel('Nome de usuário')).toHaveValue('colecionadora')
+  await expect(page.getByLabel('Observação do colecionador (opcional)')).toHaveValue('Minha primeira coleção')
+  await expect(page.getByLabel('Endereço da carteira')).toHaveValue('0x1111111111111111111111111111111111111111')
+  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
+  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  await page.getByRole('button', { name: 'Confirmar compra' }).click()
+  await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
+  const collector = await page.evaluate(async () => {
+    const id = location.pathname.split('/').pop()
+    const response = await fetch(`/api/orders/${id}`)
+    return (await response.json()).collector
+  })
+  expect(collector).toMatchObject({ username: 'colecionadora', notes: 'Minha primeira coleção' })
+})
+
 test('seleção de rede usa carteira cadastrada e exige reconexão', async ({ page }) => {
   await prepare(page)
   await page.goto('/carteiras')

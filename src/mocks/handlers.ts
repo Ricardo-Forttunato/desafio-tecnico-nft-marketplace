@@ -291,6 +291,8 @@ export const handlers = [
     if (previous) return previous.request === requestText ? HttpResponse.json(previous.order) : HttpResponse.json({ message: 'Chave reutilizada com outro pedido.' }, { status: 409 })
     if (orders.some(item => item.order.status === 'pending')) return HttpResponse.json({ message: 'Já existe um pedido pendente. Acompanhe o pedido antes de iniciar outro.' }, { status: 409 })
     if (!input.collector || typeof input.collector.name !== 'string' || input.collector.name.trim().length < 2 || typeof input.collector.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.collector.email) || (input.walletSlot !== 'primary' && input.walletSlot !== 'secondary')) return HttpResponse.json({ message: 'Confira os dados do colecionador e a carteira.' }, { status: 422 })
+    const optionalCollectorFields = ['username', 'profileName', 'secondaryAddress', 'referralCode', 'ens', 'notes'] as const
+    if (optionalCollectorFields.some(field => input.collector[field] !== undefined && (typeof input.collector[field] !== 'string' || input.collector[field].length > (field === 'notes' ? 1000 : 200)))) return HttpResponse.json({ message: 'Confira os dados do colecionador.' }, { status: 422 })
     const wallet = walletsFor(userId)[input.walletSlot]
     if (!wallet) return HttpResponse.json({ message: 'Cadastre uma carteira antes de comprar.' }, { status: 422 })
     if (JSON.stringify(wallet) !== JSON.stringify(input.wallet)) return HttpResponse.json({ message: 'A carteira mudou. Revise antes de confirmar.' }, { status: 409 })
@@ -300,7 +302,7 @@ export const handlers = [
     const quote = calculateQuote(stored, coupon)
     if (!quote || !cart.items.length || cart.items.some(item => item.quantity > (item.nft.editions.find(edition => edition.id === item.editionId)?.available ?? 0)) || JSON.stringify(cart.items) !== JSON.stringify(input.items) || JSON.stringify(quote) !== JSON.stringify(input.quote)) return HttpResponse.json({ message: 'O carrinho ou a cotação mudou. Revise antes de confirmar.' }, { status: 409 })
     const declined = localStorage.getItem('kurio:scenario:payment-declined') === '1'
-    const order: Order = { id: crypto.randomUUID(), version: 1, status: 'pending', transaction: null, createdAt: new Date().toISOString(), items: cart.items.map(item => ({ nft: { ...item.nft, editions: item.nft.editions.map(edition => ({ ...edition })) }, editionId: item.editionId, quantity: item.quantity })), quote, wallet: { ...wallet }, collector: { name: input.collector.name.trim(), email: input.collector.email.trim() } }
+    const order: Order = { id: crypto.randomUUID(), version: 1, status: 'pending', transaction: null, createdAt: new Date().toISOString(), items: cart.items.map(item => ({ nft: { ...item.nft, editions: item.nft.editions.map(edition => ({ ...edition })) }, editionId: item.editionId, quantity: item.quantity })), quote, wallet: { ...wallet }, collector: { name: input.collector.name.trim(), email: input.collector.email.trim(), ...Object.fromEntries(optionalCollectorFields.filter(field => input.collector[field] !== undefined).map(field => [field, input.collector[field]?.trim()])) } }
     const configuredDelay = Number(localStorage.getItem('kurio:scenario:pending-duration-ms') ?? 1500)
     const duration = Number.isFinite(configuredDelay) ? Math.max(500, Math.min(configuredDelay, 30000)) : 1500
     const dueAt = Date.now() + duration
