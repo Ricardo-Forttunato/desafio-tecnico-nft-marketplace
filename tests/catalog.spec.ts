@@ -21,6 +21,7 @@ test('faixa de preço combina com filtros e preserva precisão e histórico', as
   const mobile = page.viewportSize()!.width <= 800
   if (mobile) await page.getByRole('button', { name: 'Filtros' }).click()
   await page.getByRole('button', { name: 'Polygon', exact: true }).click()
+  await page.getByText('Informar valores exatos').click()
   await page.getByLabel('Preço mínimo em ETH').fill('1.190000000000000001')
   await page.getByLabel('Preço máximo em ETH').fill('1.7')
   await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
@@ -32,6 +33,7 @@ test('faixa de preço combina com filtros e preserva precisão e histórico', as
   await expect(page).toHaveURL(/minPrice=1\.190000000000000001/)
   await page.reload()
   if (mobile) await page.getByRole('button', { name: 'Filtros' }).click()
+  await page.getByText('Informar valores exatos').click()
   await expect(page.getByLabel('Preço mínimo em ETH')).toHaveValue('1.190000000000000001')
   await page.getByRole('button', { name: 'Limpar filtros' }).click()
   if (mobile) await page.getByRole('button', { name: 'Ver resultados' }).click()
@@ -43,11 +45,16 @@ test('faixa de preço combina com filtros e preserva precisão e histórico', as
 test('faixa de preço inválida informa erro e não altera a URL', async ({ page }) => {
   await page.goto('/')
   if (page.viewportSize()!.width <= 800) await page.getByRole('button', { name: 'Filtros' }).click()
+  await page.getByText('Informar valores exatos').click()
   await page.getByLabel('Preço mínimo em ETH').fill('2')
   await page.getByLabel('Preço máximo em ETH').fill('1')
   await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('O preço mínimo não pode ser maior que o máximo.')
   await expect(page).not.toHaveURL(/minPrice=/)
+  await page.getByRole('button', { name: 'Limpar filtros' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByText('Informar valores exatos').click()
+  await expect(page.getByLabel('Preço mínimo em ETH')).toHaveValue('')
 })
 
 test('lista de coleções e controles de faixa atualizam o catálogo', async ({ page }) => {
@@ -57,11 +64,21 @@ test('lista de coleções e controles de faixa atualizam o catálogo', async ({ 
   await page.getByRole('button', { name: 'Música', exact: true }).click()
   await page.getByLabel('Ajustar preço mínimo').fill('0.5')
   await page.getByLabel('Ajustar preço máximo').fill('1.5')
+  await expect(page.locator('.price-hint')).toHaveText('Preço: 0,50 - 1,50 ETH')
   await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
   if (mobile) await page.getByRole('button', { name: 'Ver resultados' }).click()
   await expect(page).toHaveURL(/collection=M%C3%BAsica/)
   await expect(page).toHaveURL(/minPrice=0\.5/)
   await expect(page.getByText('Golden Beat #207')).toBeVisible()
+})
+
+test('página inicial apresenta os quatro destaques do Diário da Cunhagem', async ({ page }) => {
+  await page.goto('/')
+  const blog = page.getByRole('region', { name: 'Diário da Cunhagem' })
+  await expect(blog.locator('article')).toHaveCount(4)
+  await expect(blog.getByRole('heading', { name: 'Como proteger sua carteira' })).toBeVisible()
+  await blog.locator('img').first().scrollIntoViewIfNeeded()
+  await expect(blog.locator('img').first()).toHaveJSProperty('naturalWidth', 250)
 })
 
 test('filtros mobile prendem e devolvem o foco', async ({ page }) => {

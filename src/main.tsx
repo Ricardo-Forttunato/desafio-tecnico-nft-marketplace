@@ -11,7 +11,7 @@ import { CheckoutPage, ReceiptPage } from './checkout'
 import { RealtimeProvider, useRealtime } from './realtime'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
 import { Button } from './components/ui/button'
-import type { Nft, User } from './types'
+import type { CatalogResponse, Nft, User } from './types'
 import '@fontsource-variable/roboto-mono'
 import './styles.css'
 
@@ -225,39 +225,44 @@ function isMobileViewport() { return window.matchMedia('(max-width: 800px)').mat
 const collections = ['Arte digital', 'Fotografia', 'Música', 'Arte 3D', 'Colecionáveis', 'Generativa', 'Jogos', 'Assinaturas', 'Utilidade']
 const networks = ['Ethereum', 'Polygon', 'Solana']
 
-function CatalogFilters({ search, update }: { search: CatalogSearch; update: (value: Partial<CatalogSearch>) => void }) {
+type FilterFacets = CatalogResponse['facets'] | undefined
+
+function PriceFilter({ search, update }: { search: CatalogSearch; update: (value: Partial<CatalogSearch>) => void }) {
+  const [minPrice, setMinPrice] = React.useState(search.minPrice ?? '')
+  const [maxPrice, setMaxPrice] = React.useState(search.maxPrice ?? '')
   const [error, setError] = React.useState('')
+  const sliderValue = (value: string, fallback: number) => priceParameter(value) ? Math.min(Number(value), 12.3) : fallback
+  const displayPrice = (value: string, fallback: string) => {
+    if (!priceParameter(value)) return fallback
+    const [whole, fraction = ''] = value.split('.')
+    return whole + ',' + fraction.padEnd(2, '0')
+  }
   function applyPrice(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const minPrice = String(form.get('minPrice') ?? '').trim()
-    const maxPrice = String(form.get('maxPrice') ?? '').trim()
-    if ((minPrice && !priceParameter(minPrice)) || (maxPrice && !priceParameter(maxPrice))) {
-      setError('Use valores decimais com até 18 casas.')
-      return
-    }
-    if (minPrice && maxPrice && parseEth(minPrice) > parseEth(maxPrice)) {
-      setError('O preço mínimo não pode ser maior que o máximo.')
-      return
-    }
+    const min = minPrice.trim()
+    const max = maxPrice.trim()
+    if ((min && !priceParameter(min)) || (max && !priceParameter(max))) { setError('Use valores decimais com até 18 casas.'); return }
+    if (min && max && parseEth(min) > parseEth(max)) { setError('O preço mínimo não pode ser maior que o máximo.'); return }
     setError('')
-    update({ minPrice, maxPrice })
+    update({ minPrice: min, maxPrice: max })
   }
+  return <form className="price-filter" onSubmit={applyPrice} noValidate>
+    <h2>Faixa de preço</h2>
+    <div className="price-sliders"><input type="range" aria-label="Ajustar preço mínimo" min="0" max="12.3" step="0.01" value={sliderValue(minPrice, 0)} onChange={event => setMinPrice(event.target.value)} /><input type="range" aria-label="Ajustar preço máximo" min="0" max="12.3" step="0.01" value={sliderValue(maxPrice, 12.3)} onChange={event => setMaxPrice(event.target.value)} /></div>
+    <p className="price-hint">Preço: {displayPrice(minPrice, '0,00')} - {displayPrice(maxPrice, 'sem limite')} ETH</p>
+    {error && <p id="price-error" role="alert">{error}</p>}
+    <button className="filter-apply" type="submit">Aplicar</button>
+    <details className="price-precise"><summary>Informar valores exatos</summary><div><label htmlFor="min-price">Preço mínimo em ETH</label><input id="min-price" name="minPrice" inputMode="decimal" value={minPrice} placeholder="0.00" aria-describedby={error ? 'price-error' : undefined} onChange={event => setMinPrice(event.target.value)} /><label htmlFor="max-price">Preço máximo em ETH</label><input id="max-price" name="maxPrice" inputMode="decimal" value={maxPrice} placeholder="Sem limite" aria-describedby={error ? 'price-error' : undefined} onChange={event => setMaxPrice(event.target.value)} /></div></details>
+  </form>
+}
+
+function CatalogFilters({ search, update, facets }: { search: CatalogSearch; update: (value: Partial<CatalogSearch>) => void; facets: FilterFacets }) {
+  const [resetCount, setResetCount] = React.useState(0)
   return <div className="filters">
-    <section className="filter-section" aria-labelledby="collections-heading"><h2 id="collections-heading">Coleções</h2><div className="filter-list">{collections.map(collection => <button key={collection} type="button" aria-pressed={search.collection === collection} onClick={() => update({ collection: search.collection === collection ? '' : collection })}>{collection}</button>)}</div></section>
-    <form key={`${search.minPrice ?? ''}:${search.maxPrice ?? ''}`} className="price-filter" onSubmit={applyPrice} noValidate>
-      <h2>Faixa de preço</h2>
-      <div className="price-sliders"><input type="range" name="minSlider" aria-label="Ajustar preço mínimo" min="0" max="12.3" step="0.01" defaultValue={Math.min(Number(search.minPrice) || 0, 12.3)} onChange={event => { const input = event.currentTarget.form?.elements.namedItem('minPrice'); if (input instanceof HTMLInputElement) input.value = event.currentTarget.value }} /><input type="range" name="maxSlider" aria-label="Ajustar preço máximo" min="0" max="12.3" step="0.01" defaultValue={search.maxPrice ? Math.min(Number(search.maxPrice), 12.3) : 12.3} onChange={event => { const input = event.currentTarget.form?.elements.namedItem('maxPrice'); if (input instanceof HTMLInputElement) input.value = event.currentTarget.value }} /></div>
-      <p className="price-hint">Preço em ETH</p>
-      <label htmlFor="min-price">Preço mínimo em ETH</label>
-      <input id="min-price" name="minPrice" inputMode="decimal" defaultValue={search.minPrice ?? ''} placeholder="0.00" aria-describedby={error ? 'price-error' : undefined} onChange={event => { const slider = event.currentTarget.form?.elements.namedItem('minSlider'); if (slider instanceof HTMLInputElement && priceParameter(event.currentTarget.value)) slider.value = event.currentTarget.value }} />
-      <label htmlFor="max-price">Preço máximo em ETH</label>
-      <input id="max-price" name="maxPrice" inputMode="decimal" defaultValue={search.maxPrice ?? ''} placeholder="Sem limite" aria-describedby={error ? 'price-error' : undefined} onChange={event => { const slider = event.currentTarget.form?.elements.namedItem('maxSlider'); if (slider instanceof HTMLInputElement && priceParameter(event.currentTarget.value)) slider.value = event.currentTarget.value }} />
-      {error && <p id="price-error" role="alert">{error}</p>}
-      <button className="filter-apply" type="submit">Aplicar</button>
-    </form>
-    <section className="filter-section" aria-labelledby="networks-heading"><h2 id="networks-heading">Rede</h2><div className="filter-list">{networks.map(network => <button key={network} type="button" aria-pressed={search.network === network} onClick={() => update({ network: search.network === network ? '' : network })}>{network}</button>)}</div></section>
-    <button className="text-button" type="button" onClick={() => { setError(''); update({ collection: '', network: '', minPrice: '', maxPrice: '' }) }}>Limpar filtros</button>
+    <section className="filter-section" aria-labelledby="collections-heading"><h2 id="collections-heading">Coleções</h2><div className="filter-list">{collections.map(collection => <button key={collection} type="button" aria-pressed={search.collection === collection} onClick={() => update({ collection: search.collection === collection ? '' : collection })}><span>{collection}</span>{facets && <span aria-hidden="true">({facets.collections[collection] ?? 0})</span>}</button>)}</div></section>
+    <PriceFilter key={(search.minPrice ?? '') + ':' + (search.maxPrice ?? '') + ':' + resetCount} search={search} update={update} />
+    <section className="filter-section" aria-labelledby="networks-heading"><h2 id="networks-heading">Rede</h2><div className="filter-list">{networks.map(network => <button key={network} type="button" aria-pressed={search.network === network} onClick={() => update({ network: search.network === network ? '' : network })}><span>{network}</span>{facets && <span aria-hidden="true">({facets.networks[network] ?? 0})</span>}</button>)}</div></section>
+    <button className="text-button" type="button" onClick={() => { setResetCount(value => value + 1); update({ collection: '', network: '', minPrice: '', maxPrice: '' }) }}>Limpar filtros</button>
   </div>
 }
 
@@ -268,8 +273,8 @@ function Home() {
   return <HomeContent search={search} update={update} />
 }
 
-function MobileFilters({ search, update }: { search: CatalogSearch; update: (values: Partial<CatalogSearch>) => void }) {
-  return <Dialog><DialogTrigger className="filter-trigger" aria-label="Filtros"><img src="/assets/icons/mobile-filter.svg" alt="" aria-hidden="true" /></DialogTrigger><DialogContent><DialogTitle>Filtros</DialogTitle><DialogDescription>Combine coleção, faixa de preço e rede.</DialogDescription><CatalogFilters search={search} update={update} /><DialogClose className="button">Ver resultados</DialogClose></DialogContent></Dialog>
+function MobileFilters({ search, update, facets }: { search: CatalogSearch; update: (values: Partial<CatalogSearch>) => void; facets: FilterFacets }) {
+  return <Dialog><DialogTrigger className="filter-trigger" aria-label="Filtros"><img src="/assets/icons/mobile-filter.svg" alt="" aria-hidden="true" /></DialogTrigger><DialogContent><DialogTitle>Filtros</DialogTitle><DialogDescription>Combine coleção, faixa de preço e rede.</DialogDescription><CatalogFilters search={search} update={update} facets={facets} /><DialogClose className="button">Ver resultados</DialogClose></DialogContent></Dialog>
 }
 
 function MobileNavigation() {
@@ -291,10 +296,10 @@ function HomeContent({ search, update }: { search: CatalogSearch; update: (value
   const isMobile = React.useSyncExternalStore(subscribeMobile, isMobileViewport, () => false)
   const query = useQuery({ queryKey: ['nfts', search], queryFn: ({ signal }) => getCatalog(search, signal) })
   return <main className="shell home-page">
-    {isMobile && <div className="mobile-search-row"><label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label><MobileFilters search={search} update={update} /></div>}
+    {isMobile && <div className="mobile-search-row"><label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label><MobileFilters search={search} update={update} facets={query.data?.facets} /></div>}
     <section className="hero"><div><p className="eyebrow">Bem-vindo à Kurio</p><h1><span className="desktop-hero-copy">SEJA DONO DO FUTURO<br />DA ARTE DIGITAL</span><span className="mobile-hero-copy">SEJA DONO DA<br />CULTURA DIGITAL</span></h1><p className="desktop-hero-copy">Descubra NFTs selecionados de criadores emergentes e consagrados. Colecione arte digital rara, apoie artistas e tenha uma parte da cultura da internet.</p><p className="mobile-hero-copy">Descubra NFTs selecionados de criadores do mundo todo.</p><a className="button" href="#catalogo">EXPLORAR</a></div><div className="hero-art"><img src="/assets/hero.png" alt="Macaco digital com óculos e jaqueta verde" /><img className="hero-secondary" src="/assets/nft-04.png" alt="" /></div><div className="hero-indicators" aria-hidden="true"><span /><span /><span /></div></section>
     <section className="catalog" id="catalogo" aria-label="Catálogo de NFTs">
-      {!isMobile && <aside className="catalog-sidebar"><CatalogFilters search={search} update={update} /><section className="featured-nft"><h2>NFT em destaque</h2><p>Oferta limitada</p><Link to="/nft/$nftId" params={{ nftId: '2' }}><img src="/assets/nft-18.png" alt="Conheça o NFT Sage Nomad" loading="lazy" /></Link></section></aside>}
+      {!isMobile && <aside className="catalog-sidebar"><CatalogFilters search={search} update={update} facets={query.data?.facets} /><section className="featured-nft"><h2>NFT em destaque</h2><p>Oferta limitada</p><Link to="/nft/$nftId" params={{ nftId: '2' }}><img src="/assets/nft-18.png" alt="Conheça o NFT Sage Nomad" loading="lazy" /></Link></section></aside>}
       <div><div className="catalog-tools"><div className="catalog-tabs"><span className="active-tab">Todos os NFTs</span><span>Novos lançamentos</span><span>Em alta</span></div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>
       {!isMobile && <label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label>}
       {query.isPending ? <div className="grid" aria-label="Carregando catálogo">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton" />)}</div> : query.isError ? <div role="alert"><p>Não foi possível carregar os NFTs.</p><button onClick={() => query.refetch()}>Tentar novamente</button></div> : query.data.items.length === 0 ? <p role="status">Nenhum NFT encontrado para estes filtros.</p> : <><p className="result-count" aria-live="polite">{query.data.total} NFTs encontrados {query.isFetching ? '· Atualizando…' : ''}</p><div className="grid">{query.data.items.map(nft => <NftCard key={nft.id} nft={nft} />)}</div><nav className="pagination" aria-label="Paginação">{Array.from({ length: query.data.pages }, (_, i) => <button key={i} aria-current={search.page === i + 1 ? 'page' : undefined} onClick={() => update({ page: i + 1 })}>{i + 1}</button>)}</nav></>}
@@ -304,6 +309,12 @@ function HomeContent({ search, update }: { search: CatalogSearch; update: (value
       <article><img src="/assets/nft-17.png" alt="" loading="lazy" /><div><h2>Lançamentos gênesis de edição limitada</h2><p>Colecione edições escassas diretamente dos criadores antes da revelação pública.</p><a className="button" href="#catalogo">Explorar</a></div></article>
       <article><img src="/assets/nft-16.png" alt="" loading="lazy" /><div><h2>Arte digital selecionada e muito mais</h2><p>Explore novos artistas, coleções verificadas e obras digitais.</p><a className="button" href="#catalogo">Explorar</a></div></article>
     </section>
+    <section className="home-blog" aria-labelledby="blog-heading"><h2 id="blog-heading">Diário da Cunhagem</h2><p className="home-blog-intro">Histórias, guias e insights para colecionadores sobre o universo da propriedade digital.</p><div className="home-blog-grid">{[
+      { image: 'nft-08.png', meta: '12 de setembro  |  Leitura de 6 min', title: 'Como funciona a propriedade de NFTs', description: 'Aprenda a colecionar, negociar e verificar ativos digitais.' },
+      { image: 'nft-03.png', meta: '13 de setembro  |  Leitura de 2 min', title: '10 artistas digitais para acompanhar', description: 'Conheça criadores que moldam a cultura digital.' },
+      { image: 'nft-04.png', meta: '15 de setembro  |  Leitura de 3 min', title: 'Raridade, atributos e procedência', description: 'Entenda raridade, procedência, direitos autorais e utilidade.' },
+      { image: 'nft-09.png', meta: '15 de setembro  |  Leitura de 2 min', title: 'Como proteger sua carteira', description: 'Proteja sua carteira, seus ativos e sua identidade.' },
+    ].map(article => <article key={article.title}><img src={'/assets/' + article.image} alt="" loading="lazy" /><div><p className="blog-meta">{article.meta}</p><h3>{article.title}</h3><p>{article.description}</p></div></article>)}</div></section>
     {isMobile && <MobileNavigation />}
   </main>
 }

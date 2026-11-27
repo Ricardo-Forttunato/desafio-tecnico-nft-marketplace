@@ -17,6 +17,7 @@ export interface CatalogResponse {
   total: number
   page: number
   pages: number
+  facets: { collections: Record<string, number>; networks: Record<string, number> }
 }
 
 export interface CartItem { nft: Nft; editionId: string; quantity: number }

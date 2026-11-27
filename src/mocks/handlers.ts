@@ -213,7 +213,12 @@ export const handlers = [
       (min === null || parseEth(nft.price) >= min) && (max === null || parseEth(nft.price) <= max))
     if (sort === 'price-asc') filtered.sort((a, b) => parseEth(a.price) < parseEth(b.price) ? -1 : parseEth(a.price) > parseEth(b.price) ? 1 : 0)
     if (sort === 'price-desc') filtered.sort((a, b) => parseEth(a.price) > parseEth(b.price) ? -1 : parseEth(a.price) < parseEth(b.price) ? 1 : 0)
-    return HttpResponse.json({ items: filtered.slice((page - 1) * 9, page * 9), total: filtered.length, page, pages: Math.ceil(filtered.length / 9) })
+    const facets = { collections: {} as Record<string, number>, networks: {} as Record<string, number> }
+    for (const nft of nfts) {
+      facets.collections[nft.collection] = (facets.collections[nft.collection] ?? 0) + 1
+      facets.networks[nft.network] = (facets.networks[nft.network] ?? 0) + 1
+    }
+    return HttpResponse.json({ items: filtered.slice((page - 1) * 9, page * 9), total: filtered.length, page, pages: Math.ceil(filtered.length / 9), facets })
   }),
   http.get('/api/nfts/:id', async ({ params }) => {
     await delay(250)
