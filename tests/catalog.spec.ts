@@ -122,6 +122,18 @@ test('detalhe direto e NFT inexistente', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'NFT não encontrado' })).toBeVisible()
 })
 
+test('galeria permite ampliar a arte e retorna o foco ao fechar', async ({ page }) => {
+  await page.goto('/nft/1')
+  const gallery = page.getByRole('region', { name: 'Galeria de Emerald Ape #042' })
+  await expect(gallery.getByAltText('Arte digital Emerald Ape #042')).toBeVisible()
+  const zoom = page.getByRole('button', { name: 'Ampliar imagem do NFT' })
+  await zoom.click()
+  await expect(page.getByRole('dialog', { name: 'Imagem ampliada de Emerald Ape #042' })).toBeVisible()
+  await expect(page.getByAltText('Arte digital Emerald Ape #042 ampliada')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(zoom).toBeFocused()
+})
+
 test('detalhe distingue falha de rede de NFT inexistente e permite recuperar', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Emerald Ape #042')).toBeVisible()

@@ -327,7 +327,42 @@ function Detail() {
   const edition = nft.editions.find(item => item.id === editionId) ?? nft.editions[0]
   const current = cart.data?.items.find(item => item.nft.id === nft.id && item.editionId === edition.id)?.quantity ?? 0
   const remaining = Math.max(0, edition.available - current)
-  return <main className="shell detail"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início / Mercado</Link><div className="detail-layout"><img src={nft.image} alt={`Arte digital ${nft.name}`} /><div><h1>{nft.name}</h1><p>{nft.collection} · {nft.network}</p><strong className="price">{nft.price} ETH</strong><p>Sobre este NFT:</p><p>Um colecionável digital selecionado, verificado na rede {nft.network}.</p><fieldset className="edition-selector"><legend>Edição:</legend>{nft.editions.map(item => <button key={item.id} type="button" aria-pressed={edition.id === item.id} disabled={item.available === 0 || add.isPending} onClick={() => { setEditionId(item.id); setQuantity(1); add.reset() }}>{item.label}<span className="sr-only">{item.available === 0 ? ' esgotada' : ` — ${item.available} disponíveis`}</span></button>)}</fieldset><p>Disponibilidade: {edition.available} edições</p><div className="detail-quantity"><span id="quantity-label">Quantidade</span><button type="button" aria-label="Diminuir quantidade" disabled={quantity <= 1 || add.isPending} onClick={() => setQuantity(value => value - 1)}>−</button><span aria-live="polite" aria-labelledby="quantity-label">{Math.min(quantity, Math.max(1, remaining))}</span><button type="button" aria-label="Aumentar quantidade" disabled={quantity >= remaining || add.isPending} onClick={() => setQuantity(value => value + 1)}>+</button></div><FavoriteButton nftId={nft.id} /><button className="button" disabled={cart.isPending || cart.isError || add.isPending || remaining === 0} onClick={() => add.mutate({ quantity: current + Math.min(quantity, remaining), editionId: edition.id })}>Adicionar ao carrinho</button>{add.isSuccess && <p role="status">NFT adicionado ao carrinho. <Link to="/carrinho">Ver carrinho</Link></p>}{(add.isError || cart.isError) && <p role="alert">Não foi possível atualizar o carrinho. Tente novamente.</p>}{remaining === 0 && <p>{edition.available === 0 ? 'Edição esgotada.' : 'Limite de edições atingido.'}</p>}</div></div></main>
+  return <main className="shell detail nft-detail">
+    <Link className="detail-breadcrumb" to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início / Mercado</Link>
+    <div className="detail-layout">
+      <NftGallery key={nft.id} nft={nft} />
+      <section className="nft-info" aria-labelledby="nft-title">
+        <h1 id="nft-title">{nft.name}</h1>
+        <strong className="price nft-price">{nft.price} ETH</strong>
+        <h2>Sobre este NFT:</h2>
+        <p>Um colecionável digital da coleção {nft.collection}, disponível na rede {nft.network}.</p>
+        <fieldset className="edition-selector"><legend>Edição:</legend>{nft.editions.map(item => <button key={item.id} type="button" aria-pressed={edition.id === item.id} disabled={item.available === 0 || add.isPending} onClick={() => { setEditionId(item.id); setQuantity(1); add.reset() }}>{item.label}<span className="sr-only">{item.available === 0 ? ' esgotada' : ` — ${item.available} disponíveis`}</span></button>)}</fieldset>
+        <p>Disponibilidade: {edition.available} edições</p>
+        <div className="nft-purchase"><div className="detail-quantity"><span id="quantity-label">Quantidade</span><button type="button" aria-label="Diminuir quantidade" disabled={quantity <= 1 || add.isPending} onClick={() => setQuantity(value => value - 1)}>−</button><span aria-live="polite" aria-labelledby="quantity-label">{Math.min(quantity, Math.max(1, remaining))}</span><button type="button" aria-label="Aumentar quantidade" disabled={quantity >= remaining || add.isPending} onClick={() => setQuantity(value => value + 1)}>+</button></div><strong className="price nft-mobile-price">{nft.price} ETH</strong><button className="button nft-buy" disabled={cart.isPending || cart.isError || add.isPending || remaining === 0} onClick={() => add.mutate({ quantity: current + Math.min(quantity, remaining), editionId: edition.id })}>Adicionar ao carrinho</button><FavoriteButton nftId={nft.id} /></div>
+        {add.isSuccess && <p role="status">NFT adicionado ao carrinho. <Link to="/carrinho">Ver carrinho</Link></p>}{(add.isError || cart.isError) && <p role="alert">Não foi possível atualizar o carrinho. Tente novamente.</p>}{remaining === 0 && <p>{edition.available === 0 ? 'Edição esgotada.' : 'Limite de edições atingido.'}</p>}
+        <dl className="nft-metadata"><div><dt>ID do token:</dt><dd>#{(nft.name.match(/#(\d+)/)?.[1] ?? nft.id).padStart(4, '0')}</dd></div><div><dt>Coleção:</dt><dd>{nft.collection}</dd></div><div><dt>Rede:</dt><dd>{nft.network}</dd></div></dl>
+      </section>
+    </div>
+    <section className="nft-description"><h2>Detalhes do NFT</h2><p>{nft.name} faz parte da coleção {nft.collection} e está disponível na rede {nft.network}. Selecione uma edição para consultar a disponibilidade antes de adicionar ao carrinho.</p></section>
+    <RelatedNfts nft={nft} />
+  </main>
+}
+
+function NftGallery({ nft }: { nft: Nft }) {
+  const images = nft.gallery?.length ? nft.gallery : [nft.image]
+  const [selected, setSelected] = React.useState(0)
+  const image = images[selected] ?? images[0]
+  return <section className="nft-gallery" aria-label={`Galeria de ${nft.name}`}>
+    <div className="nft-thumbnails">{images.map((src, index) => <button key={`${src}:${index}`} type="button" aria-label={`Ver imagem ${index + 1} de ${nft.name}`} aria-pressed={selected === index} onClick={() => setSelected(index)}><img src={src} alt="" /></button>)}</div>
+    <div className="nft-artwork"><img src={image} alt={`Arte digital ${nft.name}`} /><Dialog><DialogTrigger className="nft-zoom" aria-label="Ampliar imagem do NFT"><Search size={22} aria-hidden="true" /></DialogTrigger><DialogContent className="nft-zoom-dialog" closeLabel="Fechar imagem"><DialogTitle className="sr-only">Imagem ampliada de {nft.name}</DialogTitle><DialogDescription className="sr-only">Imagem {selected + 1} de {images.length}.</DialogDescription><img src={image} alt={`Arte digital ${nft.name} ampliada`} /></DialogContent></Dialog></div>
+  </section>
+}
+
+function RelatedNfts({ nft }: { nft: Nft }) {
+  const search: CatalogSearch = { q: '', collection: nft.collection, network: '', sort: 'recent', page: 1 }
+  const query = useQuery({ queryKey: ['nfts', search], queryFn: ({ signal }) => getCatalog(search, signal) })
+  if (query.isError || (!query.isPending && !query.data.items.some(item => item.id !== nft.id))) return null
+  return <section className="nft-related" aria-label="Mais desta coleção"><h2>Mais desta coleção</h2>{query.isPending ? <div className="skeleton" aria-label="Carregando NFTs relacionados" /> : <div className="nft-related-grid">{query.data.items.filter(item => item.id !== nft.id).slice(0, 5).map(item => <NftCard key={item.id} nft={item} />)}</div>}</section>
 }
 
 function FavoriteButton({ nftId }: { nftId: string }) {
@@ -374,7 +409,7 @@ function FavoriteButton({ nftId }: { nftId: string }) {
     }
     mutation.mutate(!isFavorite)
   }
-  return <div className="favorite"><button type="button" className="favorite-button" aria-pressed={isFavorite} disabled={session.isPending || session.isError || (!!userId && (favorites.isPending || favorites.isError)) || mutation.isPending} onClick={toggle}><Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} />{isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}</button>{mutation.isError && <p role="alert">Não foi possível atualizar os favoritos. Tente novamente.</p>}{favorites.isError && <p role="alert">Não foi possível carregar os favoritos. <button onClick={() => favorites.refetch()}>Tentar novamente</button></p>}</div>
+  return <div className="favorite"><button type="button" className="favorite-button" aria-label={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} aria-pressed={isFavorite} disabled={session.isPending || session.isError || (!!userId && (favorites.isPending || favorites.isError)) || mutation.isPending} onClick={toggle}><Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} /><span>{isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}</span></button>{mutation.isError && <p role="alert">Não foi possível atualizar os favoritos. Tente novamente.</p>}{favorites.isError && <p role="alert">Não foi possível carregar os favoritos. <button onClick={() => favorites.refetch()}>Tentar novamente</button></p>}</div>
 }
 
 function CartPage() {

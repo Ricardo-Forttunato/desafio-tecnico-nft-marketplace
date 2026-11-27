@@ -31,7 +31,7 @@ test('reconexão consulta REST após alteração durante interrupção', async (
     await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '3.25', available: 5 }) })
   })
   await expect(page.getByText('Conexão restabelecida. Dados atualizados.')).toBeVisible({ timeout: 10000 })
-  await expect(page.getByText('3.25 ETH', { exact: true })).toBeVisible()
+  await expect(page.getByText('3.25 ETH', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 
 test('sincronização se recupera após falha transitória da API', async ({ page }) => {

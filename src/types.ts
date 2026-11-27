@@ -4,6 +4,7 @@ export interface Nft {
   name: string
   price: string
   image: string
+  gallery?: string[]
   collection: string
   network: string
   available: number
