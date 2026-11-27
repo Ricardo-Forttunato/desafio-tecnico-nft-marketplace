@@ -32,6 +32,23 @@ test('alterar dados após revisão exige nova revisão', async ({ page }) => {
   await expect(page.getByText('Outro nome · ana@kurio.test')).toBeVisible()
 })
 
+test('pagamento reúne cotação, cupom e carteira abaixo dos NFTs', async ({ page }) => {
+  await prepare(page)
+  const summary = page.locator('.checkout-summary')
+  await expect(summary.getByRole('link', { name: 'Aplique aqui' })).toHaveAttribute('href', '/carrinho')
+  await expect(summary.getByText('Desconto do lançamento')).toBeVisible()
+  await expect(summary.getByText('Taxa estimada')).toBeVisible()
+  await expect(summary.getByRole('heading', { name: 'Carteira e rede' })).toBeVisible()
+  await expect(summary.getByRole('button', { name: 'Confirmar compra' })).toBeVisible()
+  const positions = await summary.evaluate(element => ({
+    item: element.querySelector('.checkout-item')!.getBoundingClientRect().top,
+    quote: element.querySelector('.quote')!.getBoundingClientRect().top,
+    wallet: element.querySelector('.checkout-wallet-controls')!.getBoundingClientRect().top,
+  }))
+  expect(positions.item).toBeLessThan(positions.quote)
+  expect(positions.quote).toBeLessThan(positions.wallet)
+})
+
 test('dados complementares do colecionador sobrevivem à atualização e ficam no pedido', async ({ page }) => {
   await prepare(page)
   await page.getByLabel('Nome de usuário').fill('colecionadora')
@@ -52,7 +69,7 @@ test('dados complementares do colecionador sobrevivem à atualização e ficam n
   expect(collector).toMatchObject({ username: 'colecionadora', notes: 'Minha primeira coleção' })
 })
 
-test('seleção de rede usa carteira cadastrada e exige reconexão', async ({ page }) => {
+test('seleção de rede usa carteira cadastrada e exige reconexão', async ({ page, isMobile }) => {
   await prepare(page)
   await page.goto('/carteiras')
   const wallet = page.getByRole('region', { name: 'Carteira secundária' })
@@ -66,6 +83,7 @@ test('seleção de rede usa carteira cadastrada e exige reconexão', async ({ pa
   await expect(page.getByRole('combobox', { name: 'Rede', exact: true })).toHaveValue('Ethereum')
   await page.getByRole('combobox', { name: 'Rede', exact: true }).selectOption('Polygon')
   await expect(page.getByRole('combobox', { name: 'Carteira', exact: true })).toHaveValue('secondary')
+  if (!isMobile) await expect(page.getByRole('radio', { name: /Carteira Polygon/ })).toBeChecked()
   await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
   await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
   await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeEnabled()
