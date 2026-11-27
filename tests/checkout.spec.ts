@@ -71,6 +71,27 @@ test('seleção de rede usa carteira cadastrada e exige reconexão', async ({ pa
   await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeEnabled()
 })
 
+test('cartões de carteira no mobile selecionam a carteira cadastrada e exigem reconexão', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Os cartões são exibidos no layout mobile.')
+  await prepare(page)
+  await page.goto('/carteiras')
+  const secondary = page.getByRole('region', { name: 'Carteira secundária' })
+  await secondary.getByLabel('Apelido da carteira').fill('Reserva Polygon')
+  await secondary.getByLabel('Rede').selectOption('Polygon')
+  await secondary.getByLabel('Endereço da carteira').fill('0x2222222222222222222222222222222222222222')
+  await secondary.getByLabel('Tipo de carteira').selectOption('MetaMask')
+  await secondary.getByRole('button', { name: 'Salvar carteira secundária' }).click()
+  await expect(secondary.getByRole('status')).toHaveText('Carteira salva.')
+  await page.goto('/pagamento')
+  const cards = page.getByRole('group', { name: 'Selecionar carteira cadastrada' })
+  await expect(cards.getByRole('radio', { name: /Minha carteira/ })).toBeChecked()
+  await cards.getByRole('radio', { name: /Reserva Polygon/ }).check()
+  await expect(page.getByRole('combobox', { name: 'Rede', exact: true })).toHaveValue('Polygon')
+  await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
+  await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeEnabled()
+})
+
 test('compra confirmada gera recibo persistente e esvazia apenas o comprado', async ({ page }) => {
   await prepare(page)
   await page.getByRole('button', { name: 'Confirmar compra' }).click()
