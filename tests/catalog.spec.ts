@@ -126,12 +126,18 @@ test('galeria permite ampliar a arte e retorna o foco ao fechar', async ({ page 
   await page.goto('/nft/1')
   const gallery = page.getByRole('region', { name: 'Galeria de Emerald Ape #042' })
   await expect(gallery.getByAltText('Arte digital Emerald Ape #042')).toBeVisible()
+  await expect(gallery.getByAltText('Arte digital Emerald Ape #042')).toHaveAttribute('src', '/assets/collection-artwork-01.png')
   const zoom = page.getByRole('button', { name: 'Ampliar imagem do NFT' })
   await zoom.click()
   await expect(page.getByRole('dialog', { name: 'Imagem ampliada de Emerald Ape #042' })).toBeVisible()
   await expect(page.getByAltText('Arte digital Emerald Ape #042 ampliada')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(zoom).toBeFocused()
+})
+
+test('detalhe usa a arte exportada correspondente a outro NFT', async ({ page }) => {
+  await page.goto('/nft/4')
+  await expect(page.getByAltText('Arte digital Cosmic Bloom #118')).toHaveAttribute('src', '/assets/collection-artwork-06.png')
 })
 
 test('detalhe distingue falha de rede de NFT inexistente e permite recuperar', async ({ page }) => {

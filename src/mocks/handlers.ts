@@ -8,9 +8,11 @@ import { resetNetworkScenario, scenarioHandlers } from './scenarios'
 
 const names = ['Emerald Ape #042', 'Sage Nomad #009', 'Neon Vessel #552', 'Cosmic Bloom #118', 'Violet Nomad #314', 'Ivory Baron #088', 'Golden Beat #207', 'Golden Echo #041', 'Golden Signal #160', 'Emerald Origin #011', 'Sage Dream #036', 'Neon Night #012']
 const images = ['nft-03', 'nft-04', 'nft-05', 'nft-06', 'nft-07', 'nft-08', 'nft-09', 'nft-10', 'nft-11', 'nft-03', 'nft-04', 'nft-05']
+const detailArtwork: Record<number, string> = { 0: '01', 3: '06', 4: '07', 5: '08', 6: '09', 8: '10' }
 const prices = ['1.19', '1.69', '1.99', '1.29', '1.39', '1.79', '0.99', '0.89', '0.39', '2.19', '0.79', '1.49']
 const fixtures: Nft[] = names.map((name, i) => ({
   id: String(i + 1), name, price: prices[i], image: `/assets/${images[i]}.png`,
+  ...(detailArtwork[i] ? { gallery: [`/assets/collection-artwork-${detailArtwork[i]}.png`] } : {}),
   collection: i < 6 ? ['Arte digital', 'Fotografia', 'Colecionáveis'][i % 3] : ['Música', 'Arte 3D', 'Generativa', 'Jogos', 'Assinaturas', 'Utilidade'][i - 6],
   network: i === 8 ? 'Solana' : i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10, version: 1,
   editions: [
