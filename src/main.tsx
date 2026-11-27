@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
-import { Heart, Search, ShoppingCart, UserRound, SlidersHorizontal } from 'lucide-react'
+import { Heart, Search, ShoppingCart, UserRound, SlidersHorizontal, House, ScanLine } from 'lucide-react'
 import { configureSessionRecovery, getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
@@ -121,14 +121,14 @@ function SiteFooter() {
       <div><strong>W</strong><h2>Segurança da carteira</h2><p>Proteja sua carteira e colecione arte digital verificada com confiança.</p></div>
       <div><strong>C</strong><h2>Criadores em destaque</h2><p>Conheça artistas, estúdios e comunidades que moldam a cultura digital na rede.</p></div>
       <div><strong>D</strong><h2>Alertas de lançamentos</h2><p>Receba calendários de cunhagem, novidades de listas de acesso e análises do mercado.</p></div>
-      <div className="footer-newsletter"><h2>Antecipe-se ao próximo lançamento</h2><div className="newsletter-fields"><input type="email" aria-label="E-mail para lançamentos" placeholder="digite seu e-mail..." disabled /><button type="button" disabled>Enviar</button></div><p>Receba lançamentos selecionados, histórias de criadores e novidades do mercado.</p><small>{unavailable}</small></div>
+      <div className="footer-newsletter"><h2>Antecipe-se ao próximo lançamento</h2><div className="newsletter-fields"><input type="email" aria-label="Endereço para lançamentos" placeholder="digite seu e-mail..." disabled /><button type="button" disabled>Enviar</button></div><p>Receba lançamentos selecionados, histórias de criadores e novidades do mercado.</p><small>{unavailable}</small></div>
     </div>
     <div className="footer-brand"><strong>KURIO</strong><span>Feito para colecionadores,<br />criadores e cultura</span><span>contato@email.com</span><span>+55 11 4002 8922</span></div>
     <div className="footer-columns">
       <div><h2>Meu perfil</h2><Link to="/perfil">Meu perfil</Link>{['Minha coleção', 'Atividade', 'Estúdio do criador', 'Lista de interesse'].map(item => <span key={item} title={unavailable}>{item}</span>)}</div>
       <div><h2>Central de ajuda</h2>{['Central de ajuda', 'Como comprar NFTs', 'Carteira e segurança', 'Política do mercado', 'Denunciar item'].map(item => <span key={item} title={unavailable}>{item}</span>)}</div>
       <div><h2>Coleções</h2>{['Arte digital', 'Fotografia', 'Música', 'Arte 3D', 'Utilidade'].map(collection => <Link key={collection} to="/" search={{ q: '', collection, network: '', sort: 'recent', page: 1 }} hash="catalogo">{collection}</Link>)}</div>
-      <div><h2>Redes sociais</h2><div className="footer-social" aria-label="Redes sociais indisponíveis nesta demonstração">{[['f', 'Facebook'], ['◎', 'Instagram'], ['𝕏', 'X'], ['in', 'LinkedIn'], ['▶', 'YouTube']].map(([symbol, name]) => <span key={name} title={`${name}: ${unavailable}`} aria-hidden="true">{symbol}</span>)}</div><h2>Carteiras compatíveis</h2><p className="footer-wallets">METAMASK · WALLETCONNECT · COINBASE</p></div>
+      <div><h2>Redes sociais</h2><div className="footer-social" role="img" aria-label="Redes sociais indisponíveis nesta demonstração">{['facebook', 'instagram', 'twitter', 'linkedin', 'youtube'].map(name => <img key={name} src={`/assets/icons/social-${name}.svg`} alt="" aria-hidden="true" />)}</div><h2>Carteiras compatíveis</h2><p className="footer-wallets">METAMASK · WALLETCONNECT · COINBASE</p></div>
     </div>
     <small>© 2026 Kurio. Propriedade digital para todos.</small>
   </footer>
@@ -250,15 +250,35 @@ function Home() {
   return <HomeContent search={search} update={update} />
 }
 
+function MobileFilters({ search, update }: { search: CatalogSearch; update: (values: Partial<CatalogSearch>) => void }) {
+  return <Dialog><DialogTrigger className="filter-trigger" aria-label="Filtros"><SlidersHorizontal size={20} aria-hidden="true" /></DialogTrigger><DialogContent><DialogTitle>Filtros</DialogTitle><DialogDescription>Combine coleção, faixa de preço e rede.</DialogDescription><CatalogFilters search={search} update={update} /><DialogClose className="button">Ver resultados</DialogClose></DialogContent></Dialog>
+}
+
+function MobileNavigation() {
+  const { cart, session } = useCart()
+  const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null) } })
+  const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
+  return <nav className="mobile-navigation" aria-label="Navegação mobile">
+    <Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} aria-label="Início"><House size={22} fill="currentColor" /></Link>
+    <button type="button" aria-label="Lista de favoritos indisponível" title="Lista de favoritos indisponível nesta demonstração" disabled><Heart size={22} fill="currentColor" /></button>
+    <button className="mobile-navigation-center" type="button" aria-label="Leitor indisponível" title="Leitor indisponível nesta demonstração" disabled><ScanLine size={28} /></button>
+    <Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><CartIcon />{count > 0 && <span className="mobile-cart-count" aria-hidden="true">{count}</span>}</Link>
+    {session.data ? <Link to="/perfil" aria-label="Meu perfil"><AccountIcon /></Link> : <Link to="/entrar" aria-label="Entrar"><AccountIcon /></Link>}
+    {session.data && <button className="mobile-signout" type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button>}
+    {signOut.isError && <span role="alert" className="mobile-signout-error">Não foi possível sair. Tente novamente.</span>}
+  </nav>
+}
+
 function HomeContent({ search, update }: { search: CatalogSearch; update: (values: Partial<CatalogSearch>) => void }) {
   const isMobile = React.useSyncExternalStore(subscribeMobile, isMobileViewport, () => false)
   const query = useQuery({ queryKey: ['nfts', search], queryFn: ({ signal }) => getCatalog(search, signal) })
-  return <main className="shell">
+  return <main className="shell home-page">
+    {isMobile && <div className="mobile-search-row"><label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label><MobileFilters search={search} update={update} /></div>}
     <section className="hero"><div><p className="eyebrow">Bem-vindo à Kurio</p><h1><span className="desktop-hero-copy">SEJA DONO DO FUTURO<br />DA ARTE DIGITAL</span><span className="mobile-hero-copy">SEJA DONO DA<br />CULTURA DIGITAL</span></h1><p className="desktop-hero-copy">Descubra NFTs selecionados de criadores emergentes e consagrados. Colecione arte digital rara, apoie artistas e tenha uma parte da cultura da internet.</p><p className="mobile-hero-copy">Descubra NFTs selecionados de criadores do mundo todo.</p><a className="button" href="#catalogo">EXPLORAR</a></div><img src="/assets/hero.png" alt="Macaco digital com óculos e jaqueta verde" /></section>
     <section className="catalog" id="catalogo" aria-label="Catálogo de NFTs">
       {!isMobile && <aside className="catalog-sidebar"><CatalogFilters search={search} update={update} /><section className="featured-nft"><h2>NFT em destaque</h2><p>Oferta limitada</p><Link to="/nft/$nftId" params={{ nftId: '2' }}><img src="/assets/nft-18.png" alt="Conheça o NFT Sage Nomad" loading="lazy" /></Link></section></aside>}
-      <div><div className="catalog-tools"><div><span className="active-tab">Todos os NFTs</span>{isMobile && <Dialog><DialogTrigger className="filter-trigger"><SlidersHorizontal size={18} /> Filtros</DialogTrigger><DialogContent><DialogTitle>Filtros</DialogTitle><DialogDescription>Combine coleção, faixa de preço e rede.</DialogDescription><CatalogFilters search={search} update={update} /><DialogClose className="button">Ver resultados</DialogClose></DialogContent></Dialog>}</div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>
-      <label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label>
+      <div><div className="catalog-tools"><div className="catalog-tabs"><span className="active-tab">Todos os NFTs</span><span>Novos lançamentos</span><span>Em alta</span></div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>
+      {!isMobile && <label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label>}
       {query.isPending ? <div className="grid" aria-label="Carregando catálogo">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton" />)}</div> : query.isError ? <div role="alert"><p>Não foi possível carregar os NFTs.</p><button onClick={() => query.refetch()}>Tentar novamente</button></div> : query.data.items.length === 0 ? <p role="status">Nenhum NFT encontrado para estes filtros.</p> : <><p className="result-count" aria-live="polite">{query.data.total} NFTs encontrados {query.isFetching ? '· Atualizando…' : ''}</p><div className="grid">{query.data.items.map(nft => <NftCard key={nft.id} nft={nft} />)}</div><nav className="pagination" aria-label="Paginação">{Array.from({ length: query.data.pages }, (_, i) => <button key={i} aria-current={search.page === i + 1 ? 'page' : undefined} onClick={() => update({ page: i + 1 })}>{i + 1}</button>)}</nav></>}
       </div>
     </section>
@@ -266,6 +286,7 @@ function HomeContent({ search, update }: { search: CatalogSearch; update: (value
       <article><img src="/assets/nft-17.png" alt="" loading="lazy" /><div><h2>Lançamentos gênesis de edição limitada</h2><p>Colecione edições escassas diretamente dos criadores antes da revelação pública.</p><a className="button" href="#catalogo">Explorar</a></div></article>
       <article><img src="/assets/nft-16.png" alt="" loading="lazy" /><div><h2>Arte digital selecionada e muito mais</h2><p>Explore novos artistas, coleções verificadas e obras digitais.</p><a className="button" href="#catalogo">Explorar</a></div></article>
     </section>
+    {isMobile && <MobileNavigation />}
   </main>
 }
 

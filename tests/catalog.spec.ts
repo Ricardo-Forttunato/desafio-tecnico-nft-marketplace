@@ -93,6 +93,20 @@ test('ícones exportados são exibidos no mobile com controles acessíveis', asy
   await expect(page.getByRole('link', { name: 'Carrinho: 1 itens' })).toBeVisible()
 })
 
+test('início mobile apresenta busca e navegação inferior acessível', async ({ page }) => {
+  test.skip(page.viewportSize()!.width > 800, 'Navegação disponível no layout mobile')
+  await page.goto('/')
+  const search = page.getByRole('searchbox', { name: 'Buscar NFTs' })
+  const hero = page.locator('.hero')
+  await expect(search).toBeVisible()
+  expect((await search.boundingBox())!.y).toBeLessThan((await hero.boundingBox())!.y)
+  const navigation = page.getByRole('navigation', { name: 'Navegação mobile' })
+  await expect(navigation.getByRole('link', { name: 'Carrinho: 0 itens' })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Leitor indisponível' })).toBeDisabled()
+  await navigation.getByRole('link', { name: 'Carrinho: 0 itens' }).click()
+  await expect(page.getByRole('heading', { name: 'Carrinho de NFTs' })).toBeVisible()
+})
+
 test('ordenação utiliza a seta exportada', async ({ page }) => {
   await page.goto('/')
   const select = page.getByLabel('Ordenar por:')
