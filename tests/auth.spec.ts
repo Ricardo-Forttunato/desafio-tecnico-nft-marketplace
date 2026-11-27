@@ -1,5 +1,22 @@
 import { test, expect } from '@playwright/test'
 
+test('login e cadastro usam modal no desktop e tela no mobile', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Entrar', exact: true }).click()
+  const mobile = page.viewportSize()!.width <= 800
+  if (mobile) {
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible()
+  } else {
+    await expect(page.getByRole('dialog', { name: 'Entrar' })).toBeVisible()
+    await page.getByRole('link', { name: 'Criar conta' }).click()
+    await expect(page.getByRole('dialog', { name: 'Criar conta' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Emerald Ape #042' })).toBeVisible()
+  }
+})
+
 test('cadastro, sessão após refresh, logout e conflito', async ({ page }) => {
   await page.goto('/cadastro')
   await page.getByLabel('Nome de usuário').fill('Maria Teste')

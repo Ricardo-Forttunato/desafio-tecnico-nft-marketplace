@@ -4,8 +4,8 @@ test('busca e filtros combinados persistem na URL', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Emerald Ape #042')).toBeVisible()
   if (page.viewportSize()!.width <= 800) await page.getByRole('button', { name: 'Filtros' }).click()
-  await page.getByLabel('Coleções').selectOption('Arte digital')
-  await page.getByLabel('Rede', { exact: true }).selectOption('Ethereum')
+  await page.getByRole('button', { name: 'Arte digital', exact: true }).click()
+  await page.getByRole('button', { name: 'Ethereum', exact: true }).click()
   if (page.viewportSize()!.width <= 800) await page.getByRole('button', { name: 'Ver resultados' }).click()
   await page.getByRole('searchbox', { name: 'Buscar NFTs' }).fill('Emerald')
   await expect(page.getByText('Emerald Ape #042')).toBeVisible()
@@ -13,14 +13,14 @@ test('busca e filtros combinados persistem na URL', async ({ page }) => {
   await page.reload()
   await expect(page.getByRole('searchbox', { name: 'Buscar NFTs' })).toHaveValue('Emerald')
   if (page.viewportSize()!.width <= 800) await page.getByRole('button', { name: 'Filtros' }).click()
-  await expect(page.getByLabel('Coleções')).toHaveValue('Arte digital')
+  await expect(page.getByRole('button', { name: 'Arte digital', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('faixa de preço combina com filtros e preserva precisão e histórico', async ({ page }) => {
   await page.goto('/')
   const mobile = page.viewportSize()!.width <= 800
   if (mobile) await page.getByRole('button', { name: 'Filtros' }).click()
-  await page.getByLabel('Rede', { exact: true }).selectOption('Polygon')
+  await page.getByRole('button', { name: 'Polygon', exact: true }).click()
   await page.getByLabel('Preço mínimo em ETH').fill('1.190000000000000001')
   await page.getByLabel('Preço máximo em ETH').fill('1.7')
   await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
@@ -48,6 +48,20 @@ test('faixa de preço inválida informa erro e não altera a URL', async ({ page
   await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('O preço mínimo não pode ser maior que o máximo.')
   await expect(page).not.toHaveURL(/minPrice=/)
+})
+
+test('lista de coleções e controles de faixa atualizam o catálogo', async ({ page }) => {
+  await page.goto('/')
+  const mobile = page.viewportSize()!.width <= 800
+  if (mobile) await page.getByRole('button', { name: 'Filtros' }).click()
+  await page.getByRole('button', { name: 'Música', exact: true }).click()
+  await page.getByLabel('Ajustar preço mínimo').fill('0.5')
+  await page.getByLabel('Ajustar preço máximo').fill('1.5')
+  await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
+  if (mobile) await page.getByRole('button', { name: 'Ver resultados' }).click()
+  await expect(page).toHaveURL(/collection=M%C3%BAsica/)
+  await expect(page).toHaveURL(/minPrice=0\.5/)
+  await expect(page.getByText('Golden Beat #207')).toBeVisible()
 })
 
 test('filtros mobile prendem e devolvem o foco', async ({ page }) => {

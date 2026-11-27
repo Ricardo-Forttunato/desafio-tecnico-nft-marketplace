@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
-import { Heart, Search, ShoppingCart, UserRound, SlidersHorizontal } from 'lucide-react'
+import { Heart, Search, ShoppingCart, UserRound, SlidersHorizontal, LogIn } from 'lucide-react'
 import { configureSessionRecovery, getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
@@ -111,11 +111,16 @@ function Layout() {
   const realtime = useRealtime()
   const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null); if (router.state.location.pathname === '/perfil' || router.state.location.pathname === '/carteiras') void router.navigate({ to: '/' , search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } }) } })
   const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
-  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><SearchIcon /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><CartIcon /> {count > 0 && <span className="cart-badge" aria-hidden="true">{count}</span>}</Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><AccountIcon /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link"><AccountIcon /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<span className={realtime.connected ? 'sr-only' : 'shell connection-state'}>{realtime.connected ? 'Atualizações em tempo real conectadas' : 'Tempo real desconectado'}</span>{realtime.notice && <p className="shell realtime-notice" role="status">{realtime.notice}</p>}<Outlet /><footer className="shell footer"><strong>KURIO</strong><p>Arte digital, colecionadores e cultura.</p><small>© Kurio. Projeto de demonstração.</small></footer></>
+  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a><span title="Conteúdo indisponível nesta demonstração">Criadores</span><span title="Conteúdo indisponível nesta demonstração">Aprenda</span></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><SearchIcon /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><CartIcon /> {count > 0 && <span className="cart-badge" aria-hidden="true">{count}</span>}</Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><AccountIcon /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link login-link"><span className="desktop-icon"><LogIn size={19} /></span><img src="/assets/icons/user-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<span className={realtime.connected ? 'sr-only' : 'shell connection-state'}>{realtime.connected ? 'Atualizações em tempo real conectadas' : 'Tempo real desconectado'}</span>{realtime.notice && <p className="shell realtime-notice" role="status">{realtime.notice}</p>}<Outlet /><SiteFooter /></>
+}
+
+function SiteFooter() {
+  return <footer className="shell footer"><div className="footer-intro"><div><strong>W</strong><h2>Segurança da carteira</h2><p>Proteja sua carteira e colecione arte digital com confiança.</p></div><div><strong>C</strong><h2>Criadores em destaque</h2><p>Conheça artistas e comunidades que moldam a cultura digital.</p></div><div><strong>D</strong><h2>Alertas de lançamentos</h2><p>Acompanhe as novidades do marketplace.</p></div></div><div className="footer-brand"><strong>KURIO</strong><span>Feito para colecionadores, criadores e cultura</span></div><div className="footer-columns"><div><h2>Meu perfil</h2><Link to="/perfil">Meu perfil</Link><Link to="/carteiras">Carteiras</Link></div><div><h2>Central de ajuda</h2><p>Conteúdo de suporte indisponível nesta demonstração.</p></div><div><h2>Coleções</h2>{['Arte digital', 'Fotografia', 'Colecionáveis'].map(collection => <Link key={collection} to="/" search={{ q: '', collection, network: '', sort: 'recent', page: 1 }} hash="catalogo">{collection}</Link>)}</div><div><h2>Carteiras compatíveis</h2><p>METAMASK · WALLETCONNECT · COINBASE</p></div></div><small>© 2026 Kurio. Propriedade digital para todos.</small></footer>
 }
 
 function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [message, setMessage] = React.useState('')
+  const isMobile = React.useSyncExternalStore(subscribeMobile, isMobileViewport, () => false)
   const auth = useMutation({
     mutationFn: ({ name, email, password }: { name: string; email: string; password: string }) => mode === 'login' ? login(email, password) : register(name, email, password),
     onSuccess: user => {
@@ -151,7 +156,9 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     auth.mutate({ name: String(values.get('name') ?? ''), email: String(values.get('email') ?? ''), password })
   }
   const error = message || (auth.isError ? (axios.isAxiosError(auth.error) ? auth.error.response?.data?.message ?? 'Não foi possível conectar. Tente novamente.' : 'Não foi possível conectar. Tente novamente.') : '')
-  return <main className="shell auth-page"><section className="auth-panel"><nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav><h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1><p>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</p>{sessionStorage.getItem('kurio:session-expired') === '1' && <p role="status">Sua sessão expirou. Entre novamente para continuar.</p>}<form onSubmit={submit} className="auth-form">{mode === 'register' && <><label htmlFor="name">Nome de usuário</label><input id="name" name="name" autoComplete="name" minLength={2} required /></>}<label htmlFor="email">E-mail</label><input id="email" name="email" type="email" autoComplete="email" required /><label htmlFor="password">Senha</label><input id="password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} />{mode === 'register' && <><label htmlFor="confirm">Confirmar senha</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /></>}{error && <p id="auth-error" role="alert">{error}</p>}<button className="button" type="submit" disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button></form></section></main>
+  const content = <section className="auth-panel"><nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav>{isMobile ? <h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1> : <DialogTitle asChild><h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1></DialogTitle>}{isMobile ? <p>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</p> : <DialogDescription>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</DialogDescription>}{sessionStorage.getItem('kurio:session-expired') === '1' && <p role="status">Sua sessão expirou. Entre novamente para continuar.</p>}<form onSubmit={submit} className="auth-form">{mode === 'register' && <><label htmlFor="name">Nome de usuário</label><input id="name" name="name" autoComplete="name" minLength={2} required /></>}<label htmlFor="email">E-mail</label><input id="email" name="email" type="email" autoComplete="email" required /><label htmlFor="password">Senha</label><input id="password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} />{mode === 'register' && <><label htmlFor="confirm">Confirmar senha</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /></>}{error && <p id="auth-error" role="alert">{error}</p>}<button className="button" type="submit" disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button></form></section>
+  if (isMobile) return <main className="shell auth-page">{content}</main>
+  return <><HomeContent search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} update={() => {}} /><Dialog open onOpenChange={open => { if (!open) void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } }) }}><DialogContent className="auth-dialog" closeLabel="Fechar acesso">{content}</DialogContent></Dialog></>
 }
 
 function CheckoutRoutePage() {
@@ -181,6 +188,9 @@ function subscribeMobile(callback: () => void) {
 }
 function isMobileViewport() { return window.matchMedia('(max-width: 800px)').matches }
 
+const collections = ['Arte digital', 'Fotografia', 'Música', 'Arte 3D', 'Colecionáveis', 'Generativa', 'Jogos', 'Assinaturas', 'Utilidade']
+const networks = ['Ethereum', 'Polygon', 'Solana']
+
 function CatalogFilters({ search, update }: { search: CatalogSearch; update: (value: Partial<CatalogSearch>) => void }) {
   const [error, setError] = React.useState('')
   function applyPrice(event: React.FormEvent<HTMLFormElement>) {
@@ -200,23 +210,19 @@ function CatalogFilters({ search, update }: { search: CatalogSearch; update: (va
     update({ minPrice, maxPrice })
   }
   return <div className="filters">
-    <label htmlFor="collection">Coleções</label>
-    <select id="collection" value={search.collection} onChange={event => update({ collection: event.target.value })}>
-      <option value="">Todas as coleções</option><option>Arte digital</option><option>Fotografia</option><option>Colecionáveis</option>
-    </select>
+    <section className="filter-section" aria-labelledby="collections-heading"><h2 id="collections-heading">Coleções</h2><div className="filter-list">{collections.map(collection => <button key={collection} type="button" aria-pressed={search.collection === collection} onClick={() => update({ collection: search.collection === collection ? '' : collection })}>{collection}</button>)}</div></section>
     <form key={`${search.minPrice ?? ''}:${search.maxPrice ?? ''}`} className="price-filter" onSubmit={applyPrice} noValidate>
       <h2>Faixa de preço</h2>
+      <div className="price-sliders"><input type="range" name="minSlider" aria-label="Ajustar preço mínimo" min="0" max="12.3" step="0.01" defaultValue={Math.min(Number(search.minPrice) || 0, 12.3)} onChange={event => { const input = event.currentTarget.form?.elements.namedItem('minPrice'); if (input instanceof HTMLInputElement) input.value = event.currentTarget.value }} /><input type="range" name="maxSlider" aria-label="Ajustar preço máximo" min="0" max="12.3" step="0.01" defaultValue={search.maxPrice ? Math.min(Number(search.maxPrice), 12.3) : 12.3} onChange={event => { const input = event.currentTarget.form?.elements.namedItem('maxPrice'); if (input instanceof HTMLInputElement) input.value = event.currentTarget.value }} /></div>
+      <p className="price-hint">Preço em ETH</p>
       <label htmlFor="min-price">Preço mínimo em ETH</label>
-      <input id="min-price" name="minPrice" inputMode="decimal" defaultValue={search.minPrice ?? ''} placeholder="0.00" aria-describedby={error ? 'price-error' : undefined} />
+      <input id="min-price" name="minPrice" inputMode="decimal" defaultValue={search.minPrice ?? ''} placeholder="0.00" aria-describedby={error ? 'price-error' : undefined} onChange={event => { const slider = event.currentTarget.form?.elements.namedItem('minSlider'); if (slider instanceof HTMLInputElement && priceParameter(event.currentTarget.value)) slider.value = event.currentTarget.value }} />
       <label htmlFor="max-price">Preço máximo em ETH</label>
-      <input id="max-price" name="maxPrice" inputMode="decimal" defaultValue={search.maxPrice ?? ''} placeholder="Sem limite" aria-describedby={error ? 'price-error' : undefined} />
+      <input id="max-price" name="maxPrice" inputMode="decimal" defaultValue={search.maxPrice ?? ''} placeholder="Sem limite" aria-describedby={error ? 'price-error' : undefined} onChange={event => { const slider = event.currentTarget.form?.elements.namedItem('maxSlider'); if (slider instanceof HTMLInputElement && priceParameter(event.currentTarget.value)) slider.value = event.currentTarget.value }} />
       {error && <p id="price-error" role="alert">{error}</p>}
       <button className="filter-apply" type="submit">Aplicar</button>
     </form>
-    <label htmlFor="network">Rede</label>
-    <select id="network" value={search.network} onChange={event => update({ network: event.target.value })}>
-      <option value="">Todas as redes</option><option>Ethereum</option><option>Polygon</option>
-    </select>
+    <section className="filter-section" aria-labelledby="networks-heading"><h2 id="networks-heading">Rede</h2><div className="filter-list">{networks.map(network => <button key={network} type="button" aria-pressed={search.network === network} onClick={() => update({ network: search.network === network ? '' : network })}>{network}</button>)}</div></section>
     <button className="text-button" type="button" onClick={() => { setError(''); update({ collection: '', network: '', minPrice: '', maxPrice: '' }) }}>Limpar filtros</button>
   </div>
 }
@@ -224,9 +230,13 @@ function CatalogFilters({ search, update }: { search: CatalogSearch; update: (va
 function Home() {
   const search = indexRoute.useSearch()
   const navigate = indexRoute.useNavigate()
+  const update = (values: Partial<CatalogSearch>) => navigate({ search: old => ({ ...old, ...values, page: values.page ?? 1 }) })
+  return <HomeContent search={search} update={update} />
+}
+
+function HomeContent({ search, update }: { search: CatalogSearch; update: (values: Partial<CatalogSearch>) => void }) {
   const isMobile = React.useSyncExternalStore(subscribeMobile, isMobileViewport, () => false)
   const query = useQuery({ queryKey: ['nfts', search], queryFn: ({ signal }) => getCatalog(search, signal) })
-  const update = (values: Partial<CatalogSearch>) => navigate({ search: old => ({ ...old, ...values, page: values.page ?? 1 }) })
   return <main className="shell">
     <section className="hero"><div><p className="eyebrow">Bem-vindo à Kurio</p><h1><span className="desktop-hero-copy">SEJA DONO DO FUTURO<br />DA ARTE DIGITAL</span><span className="mobile-hero-copy">SEJA DONO DA<br />CULTURA DIGITAL</span></h1><p className="desktop-hero-copy">Descubra NFTs selecionados de criadores emergentes e consagrados. Colecione arte digital rara, apoie artistas e tenha uma parte da cultura da internet.</p><p className="mobile-hero-copy">Descubra NFTs selecionados de criadores do mundo todo.</p><a className="button" href="#catalogo">EXPLORAR</a></div><img src="/assets/hero.png" alt="Macaco digital com óculos e jaqueta verde" /></section>
     <section className="catalog" id="catalogo" aria-label="Catálogo de NFTs">

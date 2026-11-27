@@ -11,8 +11,8 @@ const images = ['nft-03', 'nft-04', 'nft-05', 'nft-06', 'nft-07', 'nft-08', 'nft
 const prices = ['1.19', '1.69', '1.99', '1.29', '1.39', '1.79', '0.99', '0.89', '0.39', '2.19', '0.79', '1.49']
 const fixtures: Nft[] = names.map((name, i) => ({
   id: String(i + 1), name, price: prices[i], image: `/assets/${images[i]}.png`,
-  collection: i % 3 === 0 ? 'Arte digital' : i % 3 === 1 ? 'Fotografia' : 'Colecionáveis',
-  network: i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10, version: 1,
+  collection: i < 6 ? ['Arte digital', 'Fotografia', 'Colecionáveis'][i % 3] : ['Música', 'Arte 3D', 'Generativa', 'Jogos', 'Assinaturas', 'Utilidade'][i - 6],
+  network: i === 8 ? 'Solana' : i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10, version: 1,
   editions: [
     { id: '1-1', label: '1/1', available: 1 },
     { id: '1-10', label: '1/10', available: 3 },
