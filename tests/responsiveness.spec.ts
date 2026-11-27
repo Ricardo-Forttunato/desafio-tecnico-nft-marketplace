@@ -27,6 +27,49 @@ test('rodapé apresenta quatro colunas no desktop e identifica inscrição indis
   await expect.poll(() => footer.locator('.footer-intro').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4)
 })
 
+test('hero e barra mobile se ajustam à largura sem cortar texto ou abrir vão', async ({ page }) => {
+  for (const width of [320, 390, 414, 480]) {
+    await page.setViewportSize({ width, height: 896 })
+    await page.goto('/')
+    const hero = page.locator('.home-page .hero')
+    const copy = hero.locator('div').first()
+    const art = hero.locator('.hero-art')
+    await expect(hero).toBeVisible()
+    if (width === 414) {
+      const box = await hero.boundingBox()
+      expect(box?.width).toBe(366)
+      expect(box?.height).toBe(190)
+    }
+    const measurements = await page.evaluate(() => {
+      const hero = document.querySelector<HTMLElement>('.home-page .hero')!
+      const copy = hero.querySelector<HTMLElement>(':scope > div:first-child')!
+      const text = [...copy.querySelectorAll<HTMLElement>('h1, p, a')].filter(element => getComputedStyle(element).display !== 'none')
+      const heroBox = hero.getBoundingClientRect()
+      const copyBox = copy.getBoundingClientRect()
+      const imageBox = hero.querySelector<HTMLElement>('.hero-art')!.getBoundingClientRect()
+      const navBox = document.querySelector<HTMLElement>('.mobile-navigation')!.getBoundingClientRect()
+      return { textInside: text.every(element => { const box = element.getBoundingClientRect(); return box.left >= heroBox.left && box.right <= copyBox.right + 1 && box.bottom <= heroBox.bottom }), separate: copyBox.right <= imageBox.left + 1, navBottom: navBox.bottom, viewport: innerHeight }
+    })
+    expect(measurements.textInside, `texto no hero em ${width}px`).toBe(true)
+    expect(measurements.separate, `texto e imagem em ${width}px`).toBe(true)
+    expect(measurements.navBottom).toBe(measurements.viewport)
+    await expect(copy).toBeVisible()
+    await expect(art).toBeVisible()
+    const bottomOpaque = await page.evaluate(async width => {
+      const image = new Image()
+      image.src = '/assets/icons/mobile-nav-background.svg'
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = 135
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0, width, 135)
+      return [2, Math.floor(width / 2), width - 3].every(x => context.getImageData(x, 133, 1, 1).data[3] > 250)
+    }, width)
+    expect(bottomOpaque, `fundo da barra em ${width}px`).toBe(true)
+  }
+})
+
 test('fluxos de conta, detalhe, carrinho e pagamento não ultrapassam a tela', async ({ page }) => {
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 })

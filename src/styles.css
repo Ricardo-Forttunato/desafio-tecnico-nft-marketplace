@@ -48,7 +48,7 @@
   .mobile-search-row .search{flex:1;min-width:0;margin:0;border:0;border-radius:12px;padding:14px;background:#241612}
   .mobile-search-row .filter-trigger{margin:0;padding:0;border-radius:12px;min-width:45px;background:transparent;justify-content:center}
   .mobile-search-row .filter-trigger img{display:block;width:45px;height:45px}
-  .home-page .hero{position:relative;margin:0 0 20px;overflow:hidden;background:#140d0a url('/assets/hero-mobile-background.svg') center / 100% 100% no-repeat}
+  .home-page .hero{position:relative;margin:0 0 20px;overflow:hidden;background-color:#140d0a;background-image:url('/assets/hero-mobile-background.svg');background-position:center;background-size:100% 100%;background-repeat:no-repeat}
   .home-page .hero-art .hero-secondary{display:block;position:absolute;width:42%;aspect-ratio:1;left:10%;top:64%;border-radius:16px;object-fit:cover}
   .hero-indicators{display:flex;position:absolute;bottom:5px;left:50%;transform:translateX(-50%);gap:6px}.hero-indicators span{width:7px;height:7px;border-radius:50%;background:#d28a4c}
   .home-page .hero .button{background:none;padding:0;color:#e89b55;font-size:12px}
@@ -69,4 +69,14 @@
   .mobile-signout-error{position:absolute;bottom:100%;right:12px;padding:8px;background:#38220f;color:#f5f1eb;font-size:12px}
   .mobile-navigation .mobile-navigation-center{width:65px;height:65px;margin-top:-42px;border-radius:50%;background:url('/assets/icons/mobile-nav-circle.svg') center / contain no-repeat;opacity:1}
   .mobile-cart-count{position:absolute;top:0;right:0;min-width:16px;border-radius:50%;background:#d28a4c;color:#140d0a;font-size:10px;text-align:center}
+}
+@media(max-width:480px){
+  .home-page{width:calc(100% - 48px)}
+  .mobile-search-row .search{padding:10px 14px}
+  .home-page .hero{grid-template-columns:minmax(0,1fr) minmax(0,41.3%);gap:8px;min-height:190px;aspect-ratio:366/190;padding:10px 16px 14px;align-items:start}
+  .home-page .hero>div:first-child{min-width:0}
+  .home-page .hero h1{font-size:clamp(14px,4.1vw,18px);line-height:1.5;overflow-wrap:anywhere}
+  .home-page .hero p{font-size:clamp(10px,2.9vw,12px);line-height:1.5;overflow-wrap:anywhere}
+  .home-page .hero .eyebrow{font-size:clamp(10px,2.9vw,12px)}
+  .home-page .hero-art{align-self:start}
 }
