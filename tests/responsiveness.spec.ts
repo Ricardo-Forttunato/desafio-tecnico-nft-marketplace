@@ -10,6 +10,20 @@ test('catálogo permanece visível sem overflow em 390, 768 e 1440 pixels', asyn
   }
 })
 
+test('rodapé apresenta quatro colunas no desktop e identifica inscrição indisponível', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/')
+  const footer = page.getByRole('contentinfo')
+  await expect(footer.getByRole('heading', { name: 'Antecipe-se ao próximo lançamento' })).toBeVisible()
+  await expect(footer.getByLabel('E-mail para lançamentos')).toBeDisabled()
+  await expect(footer.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+  await expect(footer.getByText('Indisponível nesta demonstração')).toBeVisible()
+  await expect(footer.getByRole('heading', { name: 'Redes sociais' })).toBeVisible()
+  await expect(footer.locator('.footer-intro > div')).toHaveCount(4)
+  await expect(footer.locator('.footer-columns > div')).toHaveCount(4)
+  await expect.poll(() => footer.locator('.footer-intro').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4)
+})
+
 test('fluxos de conta, detalhe, carrinho e pagamento não ultrapassam a tela', async ({ page }) => {
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 })

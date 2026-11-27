@@ -115,7 +115,23 @@ function Layout() {
 }
 
 function SiteFooter() {
-  return <footer className="shell footer"><div className="footer-intro"><div><strong>W</strong><h2>Segurança da carteira</h2><p>Proteja sua carteira e colecione arte digital com confiança.</p></div><div><strong>C</strong><h2>Criadores em destaque</h2><p>Conheça artistas e comunidades que moldam a cultura digital.</p></div><div><strong>D</strong><h2>Alertas de lançamentos</h2><p>Acompanhe as novidades do marketplace.</p></div></div><div className="footer-brand"><strong>KURIO</strong><span>Feito para colecionadores, criadores e cultura</span></div><div className="footer-columns"><div><h2>Meu perfil</h2><Link to="/perfil">Meu perfil</Link><Link to="/carteiras">Carteiras</Link></div><div><h2>Central de ajuda</h2><p>Conteúdo de suporte indisponível nesta demonstração.</p></div><div><h2>Coleções</h2>{['Arte digital', 'Fotografia', 'Colecionáveis'].map(collection => <Link key={collection} to="/" search={{ q: '', collection, network: '', sort: 'recent', page: 1 }} hash="catalogo">{collection}</Link>)}</div><div><h2>Carteiras compatíveis</h2><p>METAMASK · WALLETCONNECT · COINBASE</p></div></div><small>© 2026 Kurio. Propriedade digital para todos.</small></footer>
+  const unavailable = 'Indisponível nesta demonstração'
+  return <footer className="shell footer">
+    <div className="footer-intro">
+      <div><strong>W</strong><h2>Segurança da carteira</h2><p>Proteja sua carteira e colecione arte digital verificada com confiança.</p></div>
+      <div><strong>C</strong><h2>Criadores em destaque</h2><p>Conheça artistas, estúdios e comunidades que moldam a cultura digital na rede.</p></div>
+      <div><strong>D</strong><h2>Alertas de lançamentos</h2><p>Receba calendários de cunhagem, novidades de listas de acesso e análises do mercado.</p></div>
+      <div className="footer-newsletter"><h2>Antecipe-se ao próximo lançamento</h2><div className="newsletter-fields"><input type="email" aria-label="E-mail para lançamentos" placeholder="digite seu e-mail..." disabled /><button type="button" disabled>Enviar</button></div><p>Receba lançamentos selecionados, histórias de criadores e novidades do mercado.</p><small>{unavailable}</small></div>
+    </div>
+    <div className="footer-brand"><strong>KURIO</strong><span>Feito para colecionadores,<br />criadores e cultura</span><span>contato@email.com</span><span>+55 11 4002 8922</span></div>
+    <div className="footer-columns">
+      <div><h2>Meu perfil</h2><Link to="/perfil">Meu perfil</Link>{['Minha coleção', 'Atividade', 'Estúdio do criador', 'Lista de interesse'].map(item => <span key={item} title={unavailable}>{item}</span>)}</div>
+      <div><h2>Central de ajuda</h2>{['Central de ajuda', 'Como comprar NFTs', 'Carteira e segurança', 'Política do mercado', 'Denunciar item'].map(item => <span key={item} title={unavailable}>{item}</span>)}</div>
+      <div><h2>Coleções</h2>{['Arte digital', 'Fotografia', 'Música', 'Arte 3D', 'Utilidade'].map(collection => <Link key={collection} to="/" search={{ q: '', collection, network: '', sort: 'recent', page: 1 }} hash="catalogo">{collection}</Link>)}</div>
+      <div><h2>Redes sociais</h2><div className="footer-social" aria-label="Redes sociais indisponíveis nesta demonstração">{[['f', 'Facebook'], ['◎', 'Instagram'], ['𝕏', 'X'], ['in', 'LinkedIn'], ['▶', 'YouTube']].map(([symbol, name]) => <span key={name} title={`${name}: ${unavailable}`} aria-hidden="true">{symbol}</span>)}</div><h2>Carteiras compatíveis</h2><p className="footer-wallets">METAMASK · WALLETCONNECT · COINBASE</p></div>
+    </div>
+    <small>© 2026 Kurio. Propriedade digital para todos.</small>
+  </footer>
 }
 
 function AuthPage({ mode }: { mode: 'login' | 'register' }) {
