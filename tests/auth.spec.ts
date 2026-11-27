@@ -22,6 +22,18 @@ test('login e cadastro usam modal no desktop e tela no mobile', async ({ page })
   }
 })
 
+test('controles de senha preservam o valor ao alternar a visibilidade', async ({ page }) => {
+  await page.goto('/cadastro')
+  const password = page.getByLabel('Senha', { exact: true })
+  await password.fill('senha123')
+  await page.getByRole('button', { name: 'Mostrar senha', exact: true }).click()
+  await expect(password).toHaveAttribute('type', 'text')
+  await expect(password).toHaveValue('senha123')
+  await page.getByRole('button', { name: 'Ocultar senha', exact: true }).click()
+  await expect(password).toHaveAttribute('type', 'password')
+  await expect(page.getByRole('button', { name: 'Continuar com Google' })).toBeDisabled()
+})
+
 test('cadastro, sessão após refresh, logout e conflito', async ({ page }) => {
   await page.goto('/cadastro')
   await page.getByLabel('Nome de usuário').fill('Maria Teste')
@@ -49,10 +61,10 @@ test('login trata credenciais inválidas e preserva carrinho de visitante', asyn
   await expect(page.getByRole('status')).toContainText('adicionado')
   await page.goto('/entrar')
   await page.getByLabel('E-mail').fill('ana@kurio.test')
-  await page.getByLabel('Senha').fill('senha-errada')
+  await page.getByLabel('Senha', { exact: true }).fill('senha-errada')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('E-mail ou senha inválidos.')
-  await page.getByLabel('Senha').fill('Kurio123!')
+  await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
   await page.getByRole('link', { name: 'Carrinho: 1 itens' }).click()
@@ -63,7 +75,7 @@ test('carrinhos de usuários são isolados e itens do visitante são mesclados',
   async function signIn(email: string) {
     await page.goto('/entrar')
     await page.getByLabel('E-mail').fill(email)
-    await page.getByLabel('Senha').fill('Kurio123!')
+    await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
     await page.getByRole('button', { name: 'Entrar', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
   }
@@ -92,7 +104,7 @@ test('carrinhos de usuários são isolados e itens do visitante são mesclados',
 test('expiração durante a navegação retoma o favorito após login', async ({ page }) => {
   await page.goto('/entrar')
   await page.getByLabel('E-mail').fill('ana@kurio.test')
-  await page.getByLabel('Senha').fill('Kurio123!')
+  await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
   await page.goto('/nft/1')
@@ -102,7 +114,7 @@ test('expiração durante a navegação retoma o favorito após login', async ({
   await expect(page).toHaveURL(/\/entrar/)
   await expect(page.getByText('Sua sessão expirou. Entre novamente para continuar.')).toBeVisible()
   await page.getByLabel('E-mail').fill('ana@kurio.test')
-  await page.getByLabel('Senha').fill('Kurio123!')
+  await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page).toHaveURL(/\/nft\/1/)
   await expect(page.getByRole('button', { name: 'Remover dos favoritos' })).toBeVisible()

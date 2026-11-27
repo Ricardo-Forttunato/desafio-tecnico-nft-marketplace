@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 async function signIn(page: import('@playwright/test').Page, email: string) {
   await page.getByLabel('E-mail').fill(email)
-  await page.getByLabel('Senha').fill('Kurio123!')
+  await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
 }

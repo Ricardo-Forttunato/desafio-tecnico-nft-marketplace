@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
-import { Heart, Search, ShoppingCart, UserRound } from 'lucide-react'
+import { Heart, Search, ShoppingCart, UserRound, Eye, EyeOff } from 'lucide-react'
 import { configureSessionRecovery, getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
@@ -136,6 +136,8 @@ function SiteFooter() {
 
 function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [message, setMessage] = React.useState('')
+  const [showPassword, setShowPassword] = React.useState(false)
+  const [showConfirmation, setShowConfirmation] = React.useState(false)
   const isMobile = React.useSyncExternalStore(subscribeMobile, isMobileViewport, () => false)
   const auth = useMutation({
     mutationFn: ({ name, email, password }: { name: string; email: string; password: string }) => mode === 'login' ? login(email, password) : register(name, email, password),
@@ -172,7 +174,23 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     auth.mutate({ name: String(values.get('name') ?? ''), email: String(values.get('email') ?? ''), password })
   }
   const error = message || (auth.isError ? (axios.isAxiosError(auth.error) ? auth.error.response?.data?.message ?? 'Não foi possível conectar. Tente novamente.' : 'Não foi possível conectar. Tente novamente.') : '')
-  const content = <section className="auth-panel"><nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav>{isMobile ? <h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1> : <DialogTitle asChild><h1>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h1></DialogTitle>}{isMobile ? <p>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</p> : <DialogDescription>{mode === 'login' ? 'Entre para gerenciar sua carteira e coleção.' : 'Crie seu perfil de colecionador.'}</DialogDescription>}{sessionStorage.getItem('kurio:session-expired') === '1' && <p role="status">Sua sessão expirou. Entre novamente para continuar.</p>}<form onSubmit={submit} className="auth-form">{mode === 'register' && <><label htmlFor="name">Nome de usuário</label><input id="name" name="name" autoComplete="name" minLength={2} required /></>}<label htmlFor="email">E-mail</label><input id="email" name="email" type="email" autoComplete="email" required /><label htmlFor="password">Senha</label><input id="password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} />{mode === 'register' && <><label htmlFor="confirm">Confirmar senha</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /></>}{error && <p id="auth-error" role="alert">{error}</p>}<button className="button" type="submit" disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button></form></section>
+  const content = <section className="auth-panel">
+    {isMobile ? <Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="auth-logo">KURIO</Link> : <nav className="auth-tabs" aria-label="Conta"><Link to="/entrar">Entrar</Link><Link to="/cadastro">Criar conta</Link></nav>}
+    {isMobile ? <h1>{mode === 'login' ? 'Entrar' : 'Criar perfil de colecionador'}</h1> : <DialogTitle className="sr-only">{mode === 'login' ? 'Entrar' : 'Criar conta'}</DialogTitle>}
+    {!isMobile && <DialogDescription>{mode === 'login' ? 'Entre para gerenciar sua carteira, coleção e perfil de criador.' : 'Crie seu perfil de colecionador e conecte uma carteira quando quiser.'}</DialogDescription>}
+    {sessionStorage.getItem('kurio:session-expired') === '1' && <p role="status">Sua sessão expirou. Entre novamente para continuar.</p>}
+    <form onSubmit={submit} className="auth-form">
+      {mode === 'register' && <><label className="sr-only" htmlFor="name">Nome de usuário</label><input id="name" name="name" placeholder="Nome de usuário" autoComplete="name" minLength={2} required /></>}
+      <label className="sr-only" htmlFor="email">E-mail</label><input id="email" name="email" type="email" placeholder={mode === 'login' ? 'contato@email.com' : 'Digite seu e-mail'} autoComplete="email" required />
+      <label className="sr-only" htmlFor="password">Senha</label><div className="auth-password"><input id="password" name="password" type={showPassword ? 'text' : 'password'} placeholder="Senha" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /><button type="button" aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>{showPassword ? <Eye size={18} /> : <EyeOff size={18} />}</button></div>
+      {mode === 'register' && <><label className="sr-only" htmlFor="confirm">Confirmar senha</label><div className="auth-password"><input id="confirm" name="confirm" type={showConfirmation ? 'text' : 'password'} placeholder="Confirmar senha" autoComplete="new-password" minLength={8} required aria-describedby={error ? 'auth-error' : undefined} /><button type="button" aria-label={showConfirmation ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'} aria-pressed={showConfirmation} onClick={() => setShowConfirmation(value => !value)}>{showConfirmation ? <Eye size={18} /> : <EyeOff size={18} />}</button></div></>}
+      {mode === 'login' && <button type="button" className="auth-forgot" disabled title="Recuperação de senha indisponível nesta demonstração">Esqueceu a senha?</button>}
+      {error && <p id="auth-error" role="alert">{error}</p>}
+      <button className="button" type="submit" aria-label={mode === 'register' ? 'Criar conta' : undefined} disabled={auth.isPending}>{auth.isPending ? 'Aguarde…' : mode === 'login' ? 'Entrar' : isMobile ? 'Criar perfil' : 'Criar conta'}</button>
+    </form>
+    <div className="auth-social"><div className="auth-social-divider"><span>Ou continue com</span></div><button type="button" disabled title="Login com Google indisponível nesta demonstração"><span className="google-mark" aria-hidden="true">G</span>Continuar com Google</button><button type="button" disabled title="Login com Facebook indisponível nesta demonstração"><span className="facebook-mark" aria-hidden="true">f</span>Continuar com Facebook</button><small>Login social indisponível nesta demonstração.</small></div>
+    {isMobile && <p className="auth-switch">{mode === 'login' ? <>Novo na Kurio? <Link to="/cadastro">Crie uma conta</Link></> : <>Já tem uma conta? <Link to="/entrar">Entre</Link></>}</p>}
+  </section>
   if (isMobile) return <main className="shell auth-page">{content}</main>
   return <><HomeContent search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} update={() => {}} /><Dialog open onOpenChange={open => { if (!open) void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } }) }}><DialogContent className="auth-dialog" closeLabel="Fechar acesso">{content}</DialogContent></Dialog></>
 }

@@ -73,7 +73,7 @@ test('hero e barra mobile se ajustam à largura sem cortar texto ou abrir vão',
 test('fluxos de conta, detalhe, carrinho e pagamento não ultrapassam a tela', async ({ page }) => {
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 })
-    for (const [path, heading] of [['/entrar', 'Entrar'], ['/cadastro', 'Criar conta']] as const) {
+    for (const [path, heading] of [['/entrar', 'Entrar'], ['/cadastro', width <= 800 ? 'Criar perfil de colecionador' : 'Criar conta']] as const) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${path} em ${width}px`).toBe(true)
