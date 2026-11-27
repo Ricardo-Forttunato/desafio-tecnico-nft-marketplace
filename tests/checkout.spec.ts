@@ -23,6 +23,34 @@ async function prepare(page: Page) {
   await page.getByRole('button', { name: 'Revisar compra' }).click()
 }
 
+test('alterar dados após revisão exige nova revisão', async ({ page }) => {
+  await prepare(page)
+  await expect(page.getByRole('button', { name: 'Confirmar compra' })).toBeVisible()
+  await page.getByLabel('Nome de exibição').fill('Outro nome')
+  await expect(page.getByRole('button', { name: 'Confirmar compra' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  await expect(page.getByText('Outro nome · ana@kurio.test')).toBeVisible()
+})
+
+test('seleção de rede usa carteira cadastrada e exige reconexão', async ({ page }) => {
+  await prepare(page)
+  await page.goto('/carteiras')
+  const wallet = page.getByRole('region', { name: 'Carteira secundária' })
+  await wallet.getByLabel('Apelido da carteira').fill('Carteira Polygon')
+  await wallet.getByLabel('Rede').selectOption('Polygon')
+  await wallet.getByLabel('Endereço da carteira').fill('0x2222222222222222222222222222222222222222')
+  await wallet.getByLabel('Tipo de carteira').selectOption('MetaMask')
+  await wallet.getByRole('button', { name: 'Salvar carteira secundária' }).click()
+  await expect(wallet.getByRole('status')).toHaveText('Carteira salva.')
+  await page.goto('/pagamento')
+  await expect(page.getByRole('combobox', { name: 'Rede', exact: true })).toHaveValue('Ethereum')
+  await page.getByRole('combobox', { name: 'Rede', exact: true }).selectOption('Polygon')
+  await expect(page.getByRole('combobox', { name: 'Carteira', exact: true })).toHaveValue('secondary')
+  await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
+  await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeEnabled()
+})
+
 test('compra confirmada gera recibo persistente e esvazia apenas o comprado', async ({ page }) => {
   await prepare(page)
   await page.getByRole('button', { name: 'Confirmar compra' }).click()

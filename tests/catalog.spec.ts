@@ -92,6 +92,22 @@ test('detalhe direto e NFT inexistente', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'NFT não encontrado' })).toBeVisible()
 })
 
+test('detalhe distingue falha de rede de NFT inexistente e permite recuperar', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('Emerald Ape #042')).toBeVisible()
+  await page.evaluate(async () => {
+    await fetch('/api/__mock/scenario', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'offline', path: '/api/nfts/1' }) })
+  })
+  await page.goto('/nft/1')
+  await expect(page.getByRole('heading', { name: 'Não foi possível carregar o NFT' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'NFT não encontrado' })).toHaveCount(0)
+  await page.evaluate(async () => {
+    await fetch('/api/__mock/scenario', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'normal', path: '/api/nfts/1' }) })
+  })
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  await expect(page.getByRole('heading', { name: 'Emerald Ape #042' })).toBeVisible()
+})
+
 test('carrinho permite adicionar, alterar, persistir e remover', async ({ page }) => {
   await page.goto('/nft/1')
   await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()

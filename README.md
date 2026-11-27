@@ -1,6 +1,6 @@
 # Kurio — desafio frontend
 
-Projeto em desenvolvimento para o marketplace do desafio da Jungle Gaming. A entrega ainda não atende todos os requisitos: compra, tempo real, cenários completos de falha, regressão visual, auditorias e deploy estão pendentes.
+Projeto em desenvolvimento para o marketplace do desafio da Jungle Gaming. Compra, conta e tempo real são simulados; a entrega ainda precisa de revisão visual completa, regressão visual, auditorias formais e deploy.
 
 ## Executar
 
@@ -24,6 +24,8 @@ Favoritos são vinculados à conta e podem ser alterados no detalhe. Para simula
 As rotas `/perfil` e `/carteiras` exigem login e preservam o destino ao autenticar. O perfil inclui avatar (PNG, JPEG ou WebP de até 250 KB) e alteração de senha. O e-mail do perfil é de contato e não altera o e-mail usado para entrar. As carteiras principal e secundária são simuladas e vinculadas à conta; endereços Ethereum/Polygon devem conter 40 dígitos hexadecimais após `0x`, e Solana aceita endereços Base58.
 
 O pagamento exige uma carteira cadastrada, simula sua conexão e solicita revisão dos dados e valores. O pedido usa uma chave de idempotência, revalida o carrinho, a carteira e a cotação no mock e conserva um recibo imutável por conta. A tentativa fica na sessão do navegador para recuperação após refresh ou timeout. Para reproduzir cenários, defina no console `localStorage.setItem('kurio:scenario:payment-declined', '1')` para recusar pagamentos, `localStorage.setItem('kurio:scenario:wallet-refused', '1')` para recusar conexão ou `localStorage.setItem('kurio:scenario:order-timeout-once', '1')` para atrasar uma resposta após criar o pedido. Remova as duas primeiras chaves para voltar ao sucesso.
+
+No checkout, as redes disponíveis correspondem às carteiras cadastradas; mudar a rede seleciona uma carteira dessa rede e exige nova conexão. A alteração dos dados do colecionador invalida a revisão anterior. O componente de botão segue o padrão do [shadcn/ui](https://ui.shadcn.com/docs/components/radix/button), adaptado à identidade visual com utilitários Tailwind.
 
 O pedido começa pendente e muda para confirmado ou recusado na simulação. Enquanto estiver pendente, uma nova compra para a mesma conta é bloqueada; a página do pedido acompanha o resultado e pode ser aberta novamente após refresh ou reconexão. Para prolongar o estado pendente, use `localStorage.setItem('kurio:scenario:pending-duration-ms', '9000')` (de 500 a 30000 ms). O mock reavalia o prazo quando o pedido é consultado, inclusive após recarregar a aba.
 

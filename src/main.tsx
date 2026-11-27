@@ -10,6 +10,7 @@ import { ProfilePage, WalletsPage } from './account'
 import { CheckoutPage, ReceiptPage } from './checkout'
 import { RealtimeProvider, useRealtime } from './realtime'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
+import { Button } from './components/ui/button'
 import type { Nft, User } from './types'
 import '@fontsource-variable/roboto-mono'
 import './styles.css'
@@ -253,7 +254,10 @@ function Detail() {
     onSuccess: data => queryClient.setQueryData(cartKey, data),
   })
   if (query.isPending) return <main className="shell detail"><div className="skeleton" aria-label="Carregando NFT" /></main>
-  if (query.isError) return <main className="shell detail"><h1>NFT não encontrado</h1><p>Confira o endereço ou volte ao catálogo.</p><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Voltar ao início</Link></main>
+  if (query.isError) {
+    if (axios.isAxiosError(query.error) && query.error.response?.status === 404) return <main className="shell detail"><h1>NFT não encontrado</h1><p>Confira o endereço ou volte ao catálogo.</p><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Voltar ao início</Link></main>
+    return <main className="shell detail"><h1>Não foi possível carregar o NFT</h1><p role="alert">Verifique a conexão e tente novamente.</p><Button onClick={() => void query.refetch()}>Tentar novamente</Button></main>
+  }
   const nft = query.data
   const edition = nft.editions.find(item => item.id === editionId) ?? nft.editions[0]
   const current = cart.data?.items.find(item => item.nft.id === nft.id && item.editionId === edition.id)?.quantity ?? 0
