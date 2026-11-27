@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
-import { Heart, Search, ShoppingCart, UserRound, SlidersHorizontal, House, ScanLine } from 'lucide-react'
+import { Heart, Search, ShoppingCart, UserRound } from 'lucide-react'
 import { configureSessionRecovery, getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
@@ -251,7 +251,7 @@ function Home() {
 }
 
 function MobileFilters({ search, update }: { search: CatalogSearch; update: (values: Partial<CatalogSearch>) => void }) {
-  return <Dialog><DialogTrigger className="filter-trigger" aria-label="Filtros"><SlidersHorizontal size={20} aria-hidden="true" /></DialogTrigger><DialogContent><DialogTitle>Filtros</DialogTitle><DialogDescription>Combine coleção, faixa de preço e rede.</DialogDescription><CatalogFilters search={search} update={update} /><DialogClose className="button">Ver resultados</DialogClose></DialogContent></Dialog>
+  return <Dialog><DialogTrigger className="filter-trigger" aria-label="Filtros"><img src="/assets/icons/mobile-filter.svg" alt="" aria-hidden="true" /></DialogTrigger><DialogContent><DialogTitle>Filtros</DialogTitle><DialogDescription>Combine coleção, faixa de preço e rede.</DialogDescription><CatalogFilters search={search} update={update} /><DialogClose className="button">Ver resultados</DialogClose></DialogContent></Dialog>
 }
 
 function MobileNavigation() {
@@ -259,11 +259,11 @@ function MobileNavigation() {
   const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null) } })
   const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
   return <nav className="mobile-navigation" aria-label="Navegação mobile">
-    <Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} aria-label="Início"><House size={22} fill="currentColor" /></Link>
-    <button type="button" aria-label="Lista de favoritos indisponível" title="Lista de favoritos indisponível nesta demonstração" disabled><Heart size={22} fill="currentColor" /></button>
-    <button className="mobile-navigation-center" type="button" aria-label="Leitor indisponível" title="Leitor indisponível nesta demonstração" disabled><ScanLine size={28} /></button>
-    <Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><CartIcon />{count > 0 && <span className="mobile-cart-count" aria-hidden="true">{count}</span>}</Link>
-    {session.data ? <Link to="/perfil" aria-label="Meu perfil"><AccountIcon /></Link> : <Link to="/entrar" aria-label="Entrar"><AccountIcon /></Link>}
+    <Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} aria-label="Início"><img src="/assets/icons/mobile-nav-home.svg" alt="" /></Link>
+    <button type="button" aria-label="Lista de favoritos indisponível" title="Lista de favoritos indisponível nesta demonstração" disabled><img src="/assets/icons/mobile-nav-heart.svg" alt="" /></button>
+    <button className="mobile-navigation-center" type="button" aria-label="Leitor indisponível" title="Leitor indisponível nesta demonstração" disabled><img src="/assets/icons/mobile-nav-scan.svg" alt="" /></button>
+    <Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><img src="/assets/icons/mobile-nav-cart.svg" alt="" />{count > 0 && <span className="mobile-cart-count" aria-hidden="true">{count}</span>}</Link>
+    {session.data ? <Link to="/perfil" aria-label="Meu perfil"><img src="/assets/icons/mobile-nav-user.svg" alt="" /></Link> : <Link to="/entrar" aria-label="Entrar"><img src="/assets/icons/mobile-nav-user.svg" alt="" /></Link>}
     {session.data && <button className="mobile-signout" type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button>}
     {signOut.isError && <span role="alert" className="mobile-signout-error">Não foi possível sair. Tente novamente.</span>}
   </nav>
@@ -274,7 +274,7 @@ function HomeContent({ search, update }: { search: CatalogSearch; update: (value
   const query = useQuery({ queryKey: ['nfts', search], queryFn: ({ signal }) => getCatalog(search, signal) })
   return <main className="shell home-page">
     {isMobile && <div className="mobile-search-row"><label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label><MobileFilters search={search} update={update} /></div>}
-    <section className="hero"><div><p className="eyebrow">Bem-vindo à Kurio</p><h1><span className="desktop-hero-copy">SEJA DONO DO FUTURO<br />DA ARTE DIGITAL</span><span className="mobile-hero-copy">SEJA DONO DA<br />CULTURA DIGITAL</span></h1><p className="desktop-hero-copy">Descubra NFTs selecionados de criadores emergentes e consagrados. Colecione arte digital rara, apoie artistas e tenha uma parte da cultura da internet.</p><p className="mobile-hero-copy">Descubra NFTs selecionados de criadores do mundo todo.</p><a className="button" href="#catalogo">EXPLORAR</a></div><img src="/assets/hero.png" alt="Macaco digital com óculos e jaqueta verde" /></section>
+    <section className="hero"><div><p className="eyebrow">Bem-vindo à Kurio</p><h1><span className="desktop-hero-copy">SEJA DONO DO FUTURO<br />DA ARTE DIGITAL</span><span className="mobile-hero-copy">SEJA DONO DA<br />CULTURA DIGITAL</span></h1><p className="desktop-hero-copy">Descubra NFTs selecionados de criadores emergentes e consagrados. Colecione arte digital rara, apoie artistas e tenha uma parte da cultura da internet.</p><p className="mobile-hero-copy">Descubra NFTs selecionados de criadores do mundo todo.</p><a className="button" href="#catalogo">EXPLORAR</a></div><div className="hero-art"><img src="/assets/hero.png" alt="Macaco digital com óculos e jaqueta verde" /><img className="hero-secondary" src="/assets/nft-04.png" alt="" /></div><div className="hero-indicators" aria-hidden="true"><span /><span /><span /></div></section>
     <section className="catalog" id="catalogo" aria-label="Catálogo de NFTs">
       {!isMobile && <aside className="catalog-sidebar"><CatalogFilters search={search} update={update} /><section className="featured-nft"><h2>NFT em destaque</h2><p>Oferta limitada</p><Link to="/nft/$nftId" params={{ nftId: '2' }}><img src="/assets/nft-18.png" alt="Conheça o NFT Sage Nomad" loading="lazy" /></Link></section></aside>}
       <div><div className="catalog-tools"><div className="catalog-tabs"><span className="active-tab">Todos os NFTs</span><span>Novos lançamentos</span><span>Em alta</span></div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>

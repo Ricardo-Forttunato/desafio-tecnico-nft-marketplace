@@ -15,6 +15,8 @@ O catálogo usa busca, coleção, rede, faixa de preço, ordenação e página n
 
 Login e cadastro são apresentados em modal no desktop e em tela no mobile; os endereços `/entrar` e `/cadastro` também aceitam acesso direto. O painel de filtros oferece controles deslizantes de 0 a 12,3 ETH e campos para informar valores exatos, inclusive fora desse intervalo. As contagens fictícias do frame foram omitidas; criadores, conteúdo editorial e suporte são apresentados como conteúdo indisponível, conforme o escopo do desafio.
 
+No início mobile, os ícones da navegação, o botão de filtros e o desenho da barra inferior usam os SVGs exportados. O fundo do hero foi adaptado dos vetores do banner; os textos e o link permanecem em HTML, e as artes já disponíveis são reutilizadas.
+
 O carrinho de visitante é persistido pelo mock no armazenamento local e permite adicionar, alterar e remover itens. Valores de ETH são calculados com precisão inteira de 18 casas decimais. A cotação simulada aplica taxa de 0,016 ETH e aceita o cupom `KURIO10` (10%); `EXPIRADO` simula um cupom expirado.
 
 O cadastro e a sessão são simulados localmente. As contas fictícias `ana@kurio.test` e `bruno@kurio.test` usam a senha `Kurio123!`. O mock armazena hashes derivados com PBKDF2 e a sessão expira após 24 horas. É uma simulação executada no navegador, sem garantias de segurança de um servidor real; use apenas dados fictícios. Cada conta possui um carrinho independente. Ao autenticar, o mock mescla os itens do visitante até o limite disponível; eventuais quantidades excedentes permanecem no carrinho de visitante.
