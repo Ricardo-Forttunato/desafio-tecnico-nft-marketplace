@@ -33,3 +33,19 @@ test('reconexão consulta REST após alteração durante interrupção', async (
   await expect(page.getByText('Conexão restabelecida. Dados atualizados.')).toBeVisible({ timeout: 10000 })
   await expect(page.getByText('3.25 ETH', { exact: true })).toBeVisible()
 })
+
+test('sincronização se recupera após falha transitória da API', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('Emerald Ape #042')).toBeVisible()
+  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeAttached()
+  await page.evaluate(async () => {
+    await fetch('/api/__mock/scenario', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'http500', path: '/api/nfts' }) })
+    await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '2.5', available: 8 }) })
+  })
+  await expect(page.getByText('Não foi possível sincronizar os dados. Tentando novamente.')).toBeVisible()
+  await page.evaluate(async () => {
+    await fetch('/api/__mock/scenario', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'normal', path: '/api/nfts' }) })
+  })
+  await expect(page.getByText('Atualizações em tempo real conectadas')).toBeAttached({ timeout: 10000 })
+  await expect(page.getByText('2.5 ETH', { exact: true })).toBeVisible()
+})

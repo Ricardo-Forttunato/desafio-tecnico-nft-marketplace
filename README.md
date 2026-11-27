@@ -39,6 +39,8 @@ O detalhe permite selecionar edição e quantidade; o carrinho, a cotação e os
 
 O cliente usa `socket.io-client` com transporte WebSocket; o MSW intercepta a conexão e `@mswjs/socket.io-binding` faz a codificação Socket.IO. Os eventos `nft.updated` e `order.updated` contêm ID estável, recurso e versão; eventos antigos ou repetidos são descartados e dados ativos são reconciliados via REST na conexão, no evento e na reconexão. Pedidos são vinculados à sessão atual. O checkout fica bloqueado durante a sincronização ou desconexão e exige nova revisão se os dados mudarem.
 
+Se uma reconciliação falhar enquanto o socket estiver conectado, o cliente informa o problema e tenta novamente, começando em um segundo e aumentando o intervalo até dez segundos. O checkout continua bloqueado até a sincronização ser concluída.
+
 Para simular uma atualização de NFT no console da aplicação:
 
 ```js

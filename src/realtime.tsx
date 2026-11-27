@@ -22,15 +22,25 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     let hasConnected = false
     const versions = new Map<string, number>()
     let socket: Socket | undefined
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    let retryDelay = 1000
     async function reconcile(notice: string) {
       const current = ++serial
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = undefined }
       if (active) setStatus(state => ({ ...state, synchronizing: true, notice }))
       const match = (key: readonly unknown[]) => ['nft', 'nfts', 'cart', 'quote', 'order', 'pending-order'].includes(String(key[0]))
       try {
         await client.cancelQueries({ predicate: query => match(query.queryKey) })
         await client.invalidateQueries({ predicate: query => match(query.queryKey) }, { throwOnError: true })
+        if (active && serial === current && socket?.connected) { retryDelay = 1000; setStatus(state => ({ ...state, connected: true })) }
       } catch {
-        if (active && serial === current) setStatus(state => ({ ...state, connected: false, notice: 'Não foi possível sincronizar os dados. Recarregue a página para tentar novamente.' }))
+        if (active && serial === current) {
+          setStatus(state => ({ ...state, connected: false, notice: 'Não foi possível sincronizar os dados. Tentando novamente.' }))
+          if (socket?.connected) {
+            retryTimer = setTimeout(() => { void reconcile('Sincronizando dados novamente.') }, retryDelay)
+            retryDelay = Math.min(retryDelay * 2, 10000)
+          }
+        }
       } finally {
         if (active && serial === current) setStatus(state => ({ ...state, synchronizing: false }))
       }
@@ -66,7 +76,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     socket.on('nft.updated', (event: unknown) => { if (active && accept('nft', event)) void reconcile('Preço ou disponibilidade de um NFT foi atualizado. Confira o carrinho.') })
     socket.on('order.updated', (event: unknown) => { if (active && accept('order', event)) void reconcile('O estado de um pedido foi atualizado.') })
     })
-    return () => { active = false; socket?.removeAllListeners(); socket?.disconnect() }
+    return () => { active = false; if (retryTimer) clearTimeout(retryTimer); socket?.removeAllListeners(); socket?.disconnect() }
   }, [client, session.isSuccess, userId])
   const current = session.isSuccess && status.scope === userId
   return <Context.Provider value={{ ...status, connected: current && status.connected, synchronizing: !current || status.synchronizing }}>{children}</Context.Provider>
