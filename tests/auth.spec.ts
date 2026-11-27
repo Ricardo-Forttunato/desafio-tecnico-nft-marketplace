@@ -2,6 +2,11 @@ import { test, expect } from '@playwright/test'
 
 test('login e cadastro usam modal no desktop e tela no mobile', async ({ page }) => {
   await page.goto('/')
+  if (page.viewportSize()!.width > 800) {
+    const icon = page.getByRole('link', { name: 'Entrar', exact: true }).locator('img[src="/assets/icons/login-desktop.svg"]')
+    await expect(icon).toBeVisible()
+    await expect(icon).toHaveJSProperty('naturalWidth', 19)
+  }
   await page.getByRole('link', { name: 'Entrar', exact: true }).click()
   const mobile = page.viewportSize()!.width <= 800
   if (mobile) {
