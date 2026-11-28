@@ -86,10 +86,10 @@ function clearPrivateCache() {
 }
 
 function SearchIcon() {
-  return <><Search size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/search-mobile.svg" className="mobile-icon" width="22" height="22" alt="" aria-hidden="true" /></>
+  return <><img src="/assets/icons/search-desktop.svg" className="desktop-icon" width="20" height="20" alt="" aria-hidden="true" /><img src="/assets/icons/search-mobile.svg" className="mobile-icon" width="22" height="22" alt="" aria-hidden="true" /></>
 }
 function CartIcon() {
-  return <><ShoppingCart size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/cart-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /></>
+  return <><img src="/assets/icons/cart-desktop.svg" className="desktop-icon" width="24" height="24" alt="" aria-hidden="true" /><img src="/assets/icons/cart-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /></>
 }
 function AccountIcon() {
   return <><UserRound size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/user-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /></>
