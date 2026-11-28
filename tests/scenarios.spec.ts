@@ -22,6 +22,27 @@ test('mostra carregamento lento e recupera após falha de conexão', async ({ pa
   await expect(page.getByText('Emerald Ape #042')).toBeVisible()
 })
 
+test('resposta inesperada ao retornar à aba mostra erro e permite recuperar', async ({ page, context }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/')
+  await expect(page.getByText('Emerald Ape #042')).toBeVisible()
+  await scenario(page, 'invalid-response')
+  await page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 31000 })
+  const otherTab = await context.newPage()
+  await otherTab.goto('about:blank')
+  await otherTab.bringToFront()
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); window.dispatchEvent(new Event('visibilitychange')) })
+  await page.bringToFront()
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); window.dispatchEvent(new Event('visibilitychange')) })
+  await expect(page.getByRole('alert')).toContainText('Não foi possível carregar os NFTs.')
+  expect(errors).toEqual([])
+  await scenario(page, 'normal')
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  await expect(page.getByText('Emerald Ape #042')).toBeVisible()
+  await otherTab.close()
+})
+
 test('respostas HTTP de erro e latência variável passam pelo MSW', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Emerald Ape #042')).toBeVisible()

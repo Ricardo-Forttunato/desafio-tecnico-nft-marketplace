@@ -67,6 +67,6 @@ fetch('/api/__mock/scenario', {
 })
 ```
 
-Os modos são `normal`, `slow` (2 s), `offline` (erro de conexão), `http400`, `http500` (HTTP 503), `timeout` (11 s, acima do limite de 10 s do Axios) e `out-of-order` (requisições alternam entre 2 s e 50 ms). A latência normal do handler também é aplicada. O cenário persiste após refresh; reconfigurá-lo reinicia a sequência de latências. Os controles `/api/__mock/*` não são afetados.
+Os modos são `normal`, `slow` (2 s), `offline` (erro de conexão), `http400`, `http500` (HTTP 503), `timeout` (11 s, acima do limite de 10 s do Axios), `out-of-order` (requisições alternam entre 2 s e 50 ms) e `invalid-response` (HTML inesperado com status 200). O cliente valida o contrato do catálogo antes de usá-lo, exibindo uma opção de recuperação para respostas inválidas. A latência normal do handler também é aplicada. O cenário persiste após refresh; reconfigurá-lo reinicia a sequência de latências. Os controles `/api/__mock/*` não são afetados.
 
 Para restaurar os dados iniciais, execute `await fetch('/api/__mock/reset', { method: 'POST' })` e recarregue a aplicação. O reset remove as chaves `kurio:` dos armazenamentos local e da sessão da aba atual, cancela os temporizadores de pedidos e interrompe o socket; outras chaves não são alteradas. Outras abas devem ser fechadas ou recarregadas, pois sua memória, timers e armazenamento de sessão são independentes.

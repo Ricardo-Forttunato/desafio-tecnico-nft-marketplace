@@ -8,7 +8,7 @@
 
 ## REST simulado
 
-As rotas usam o prefixo `/api`. Valores em ETH são strings decimais com até 18 casas; `src/money.ts` converte para inteiros com `bigint` durante os cálculos. Erros retornam `{ message: string }`; o cenário de rede também pode simular falha sem resposta HTTP.
+As rotas usam o prefixo `/api`. Valores em ETH são strings decimais com até 18 casas; `src/money.ts` converte para inteiros com `bigint` durante os cálculos. Erros retornam `{ message: string }`; o cenário de rede também pode simular falha sem resposta HTTP. O cliente valida a estrutura do catálogo em tempo de execução antes de renderizá-lo, tratando respostas inesperadas como erro recuperável.
 
 | Recurso | Operações e principais dados |
 | --- | --- |

@@ -1,9 +1,9 @@
 import { delay, http, HttpResponse } from 'msw'
 
-type Mode = 'normal' | 'slow' | 'offline' | 'http400' | 'http500' | 'out-of-order' | 'timeout'
+type Mode = 'normal' | 'slow' | 'offline' | 'http400' | 'http500' | 'out-of-order' | 'timeout' | 'invalid-response'
 type Scenario = { mode: Mode; path: string }
 const key = 'kurio:scenario:network:v1'
-const modes: Mode[] = ['normal', 'slow', 'offline', 'http400', 'http500', 'out-of-order', 'timeout']
+const modes: Mode[] = ['normal', 'slow', 'offline', 'http400', 'http500', 'out-of-order', 'timeout', 'invalid-response']
 let sequence = 0
 let generation = 0
 
@@ -25,6 +25,7 @@ export const scenarioHandlers = [
     if (!scenario || new URL(request.url).pathname !== scenario.path || scenario.mode === 'normal') return
     const started = generation
     if (scenario.mode === 'offline') return HttpResponse.error()
+    if (scenario.mode === 'invalid-response') return new HttpResponse('<!doctype html><html><body>Resposta inesperada</body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
     if (scenario.mode === 'http400' || scenario.mode === 'http500') return HttpResponse.json({ message: 'Falha simulada.' }, { status: scenario.mode === 'http400' ? 400 : 503 })
     if (scenario.mode === 'slow') await delay(2000)
     if (scenario.mode === 'timeout') await delay(11000)

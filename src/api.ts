@@ -29,8 +29,13 @@ api.interceptors.response.use(response => response, error => {
 })
 export interface CatalogSearch { q: string; collection: string; network: string; sort: string; page: number; minPrice?: string; maxPrice?: string; tab?: 'new' | 'trending' | '' }
 export async function getCatalog(search: CatalogSearch, signal: AbortSignal): Promise<CatalogResponse> {
-  const { data } = await api.get<CatalogResponse>('/nfts', { params: search, signal })
-  return data
+  const { data } = await api.get<unknown>('/nfts', { params: search, signal })
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Resposta inválida do catálogo.')
+  const value = data as Partial<CatalogResponse>
+  const validCounts = (counts: unknown) => !!counts && typeof counts === 'object' && !Array.isArray(counts) && Object.values(counts).every(count => Number.isSafeInteger(count) && count >= 0)
+  if (!Array.isArray(value.items) || !Number.isSafeInteger(value.total) || Number(value.total) < 0 || !Number.isSafeInteger(value.page) || Number(value.page) < 1 || !Number.isSafeInteger(value.pages) || Number(value.pages) < 0 || !value.facets || !validCounts(value.facets.collections) || !validCounts(value.facets.networks)) throw new Error('Resposta inválida do catálogo.')
+  if (value.items.some(item => !item || typeof item.id !== 'string' || typeof item.name !== 'string' || typeof item.image !== 'string' || typeof item.price !== 'string' || !/^\d+(\.\d{1,18})?$/.test(item.price) || typeof item.collection !== 'string' || typeof item.network !== 'string' || !Array.isArray(item.editions))) throw new Error('Resposta inválida do catálogo.')
+  return value as CatalogResponse
 }
 export async function getNft(id: string, signal: AbortSignal): Promise<Nft> {
   const { data } = await api.get<Nft>(`/nfts/${encodeURIComponent(id)}`, { signal })
