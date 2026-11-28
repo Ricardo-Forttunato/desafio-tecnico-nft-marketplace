@@ -1,6 +1,6 @@
 # Kurio — desafio frontend
 
-Projeto em desenvolvimento para o marketplace do desafio da Jungle Gaming. Compra, conta e tempo real são simulados; a entrega ainda precisa de revisão visual completa, auditorias Lighthouse formais e deploy público. Veja [ARCHITECTURE.md](./ARCHITECTURE.md) para contratos, política de estado e limitações.
+Marketplace para o desafio da Jungle Gaming, com compra, conta e tempo real simulados. A demonstração está disponível em [desafio-tecnico-nft-marketplace.vercel.app](https://desafio-tecnico-nft-marketplace.vercel.app/). Veja [ARCHITECTURE.md](./ARCHITECTURE.md) para contratos, política de estado e limitações.
 
 ## Executar
 
@@ -8,11 +8,29 @@ Requisitos: Node.js e npm. Execute `npm ci` e depois `npm run dev`. Os dados do 
 
 - `npm run build`: verificação de tipos e build.
 - `npm run lint`: lint.
+- `npm run typecheck`: verificação de tipos.
+- `npm run preview -- --host 127.0.0.1 --port 4173`: serve o build otimizado localmente.
+- `npm run audit:lighthouse`: com o preview em execução e o Chrome instalado, gera três relatórios HTML e JSON por página e perfil em `lighthouse-reports/`. A URL pode ser alterada pela variável `LIGHTHOUSE_BASE_URL`.
 - `npx playwright install chromium`: instalação do navegador de testes.
 - `npm run test:e2e`: testes E2E disponíveis, com relatório HTML em `playwright-report/`.
 - `npm run test:e2e -- tests/visual.spec.ts --workers=1`: compara início, detalhe, carrinho e pagamento com as referências versionadas de Chromium desktop e mobile em `tests/__screenshots__/`. As imagens foram geradas no Windows; diferenças de renderização entre sistemas podem exigir referências específicas do ambiente. Para atualizar após uma alteração visual revisada, use `npm run test:e2e -- tests/visual.spec.ts --update-snapshots --workers=1`.
 
 Para publicar na Vercel, importe o repositório como projeto Vite, mantendo o comando `npm run build` e a saída `dist`. O arquivo `vercel.json` encaminha rotas internas para a aplicação; os mocks permanecem habilitados por padrão. Após publicar, confira acesso direto e refresh nas rotas, o service worker e os fluxos de compra e tempo real na URL pública.
+
+## Auditoria Lighthouse
+
+Execute `npm run build`, inicie o preview em outro terminal e rode `npm run audit:lighthouse`. O script usa o Chrome em modo headless e os perfis padrão mobile e desktop do Lighthouse, com o cenário padrão do MSW, uma nova sessão do navegador por medição e throttling simulado pelo Lighthouse. Os relatórios individuais, incluindo métricas e diagnósticos, estão em [`lighthouse-reports/`](./lighthouse-reports/).
+
+Medições em 28/11/2026: Windows x64, Intel Core 5 210H, 16 GB de RAM, Node 24.13.0, Chrome 158.0.8127.88 e Lighthouse 13.6.0. Valores abaixo são as medianas de três execuções por combinação; LCP e TBT em milissegundos.
+
+| Página / perfil | Performance | Acessibilidade | Boas práticas | SEO | LCP | CLS | TBT |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Início mobile | 92 | 100 | 100 | 100 | 3435 | 0,039 | 31 |
+| Início desktop | 97 | 100 | 100 | 100 | 971 | 0,084 | 0 |
+| Detalhe mobile | 89 | 100 | 100 | 100 | 3766 | 0,031 | 3 |
+| Detalhe desktop | 99 | 100 | 100 | 100 | 882 | 0,019 | 0 |
+
+A meta de performance de 90 não foi atingida no detalhe mobile. O Lighthouse aponta o tempo até a imagem principal e o JavaScript não utilizado na carga inicial como oportunidades; a imagem depende da resposta do NFT simulado e os mocks são carregados normalmente durante a auditoria. Os resultados variam conforme máquina e condições da execução.
 
 O catálogo usa busca, coleção, rede, faixa de preço, destaque, ordenação e página na URL. As abas “Novos lançamentos” e “Em alta” filtram classificações definidas nas fixtures simuladas; os filtros são combináveis e a aba também é restaurada no histórico. Os limites de preço são strings decimais de até 18 casas e a comparação é feita em unidades inteiras. No mobile, os filtros abrem em um diálogo com controle de foco. O detalhe pode ser acessado diretamente. As imagens do catálogo e dos destaques foram obtidas do export Figma fornecido para o desafio; a fonte Roboto Mono é distribuída localmente. Os ícones mobile de carrinho, busca e conta, a seta de ordenação e o ícone de fechar usam os SVGs exportados. No desktop, os ícones de carrinho, busca e conta continuam sendo aproximações da biblioteca Lucide, pois os equivalentes não estavam separados no export.
 
