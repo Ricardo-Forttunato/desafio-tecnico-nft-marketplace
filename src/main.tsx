@@ -86,7 +86,7 @@ function clearPrivateCache() {
 }
 
 function SearchIcon() {
-  return <><Search size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/search-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /></>
+  return <><Search size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/search-mobile.svg" className="mobile-icon" width="22" height="22" alt="" aria-hidden="true" /></>
 }
 function CartIcon() {
   return <><ShoppingCart size={20} className="desktop-icon" aria-hidden="true" /><img src="/assets/icons/cart-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /></>
@@ -314,6 +314,7 @@ function HomeContent({ search, update }: { search: CatalogSearch; update: (value
       {!isMobile && <aside className="catalog-sidebar"><CatalogFilters search={search} update={update} facets={query.data?.facets} /><section className="featured-nft"><h2>NFT em destaque</h2><p>Oferta limitada</p><Link to="/nft/$nftId" params={{ nftId: '2' }}><img src="/assets/nft-18.png" alt="Conheça o NFT Sage Nomad" loading="lazy" /></Link></section></aside>}
       <div><div className="catalog-tools"><div className="catalog-tabs" aria-label="Filtros de destaque">{([{ label: 'Todos os NFTs', value: '' }, { label: 'Novos lançamentos', value: 'new' }, { label: 'Em alta', value: 'trending' }] as const).map(tab => <button key={tab.label} type="button" className={(search.tab ?? '') === tab.value ? 'active-tab' : undefined} aria-pressed={(search.tab ?? '') === tab.value} onClick={() => update({ tab: tab.value })}>{tab.label}</button>)}</div>{!isMobile && <SortSelector search={search} update={update} />}</div>
       {!isMobile && <label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label>}
+      <h2 className="sr-only">Catálogo de NFTs</h2>
       {query.isPending ? <div className="grid" aria-label="Carregando catálogo">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton" />)}</div> : query.isError ? <div role="alert"><p>Não foi possível carregar os NFTs.</p><button onClick={() => query.refetch()}>Tentar novamente</button></div> : query.data.items.length === 0 ? <p role="status">Nenhum NFT encontrado para estes filtros.</p> : <><p className="result-count" aria-live="polite">{query.data.total} NFTs encontrados {query.isFetching ? '· Atualizando…' : ''}</p><div className="grid">{query.data.items.map(nft => <NftCard key={nft.id} nft={nft} allowFavorite />)}</div><nav className="pagination" aria-label="Paginação">{Array.from({ length: query.data.pages }, (_, i) => <button key={i} aria-current={search.page === i + 1 ? 'page' : undefined} onClick={() => update({ page: i + 1 })}>{i + 1}</button>)}</nav></>}
       </div>
     </section>
