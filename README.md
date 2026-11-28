@@ -1,6 +1,6 @@
 # Kurio — desafio frontend
 
-Projeto em desenvolvimento para o marketplace do desafio da Jungle Gaming. Compra, conta e tempo real são simulados; a entrega ainda precisa de revisão visual completa, regressão visual, auditorias formais e deploy.
+Projeto em desenvolvimento para o marketplace do desafio da Jungle Gaming. Compra, conta e tempo real são simulados; a entrega ainda precisa de revisão visual completa, auditorias Lighthouse formais e deploy público. Veja [ARCHITECTURE.md](./ARCHITECTURE.md) para contratos, política de estado e limitações.
 
 ## Executar
 
@@ -10,6 +10,9 @@ Requisitos: Node.js e npm. Execute `npm ci` e depois `npm run dev`. Os dados do 
 - `npm run lint`: lint.
 - `npx playwright install chromium`: instalação do navegador de testes.
 - `npm run test:e2e`: testes E2E disponíveis, com relatório HTML em `playwright-report/`.
+- `npm run test:e2e -- tests/visual.spec.ts --workers=1`: compara início, detalhe, carrinho e pagamento com as referências versionadas de Chromium desktop e mobile em `tests/__screenshots__/`. As imagens foram geradas no Windows; diferenças de renderização entre sistemas podem exigir referências específicas do ambiente. Para atualizar após uma alteração visual revisada, use `npm run test:e2e -- tests/visual.spec.ts --update-snapshots --workers=1`.
+
+Para publicar na Vercel, importe o repositório como projeto Vite, mantendo o comando `npm run build` e a saída `dist`. O arquivo `vercel.json` encaminha rotas internas para a aplicação; os mocks permanecem habilitados por padrão. Após publicar, confira acesso direto e refresh nas rotas, o service worker e os fluxos de compra e tempo real na URL pública.
 
 O catálogo usa busca, coleção, rede, faixa de preço, destaque, ordenação e página na URL. As abas “Novos lançamentos” e “Em alta” filtram classificações definidas nas fixtures simuladas; os filtros são combináveis e a aba também é restaurada no histórico. Os limites de preço são strings decimais de até 18 casas e a comparação é feita em unidades inteiras. No mobile, os filtros abrem em um diálogo com controle de foco. O detalhe pode ser acessado diretamente. As imagens do catálogo e dos destaques foram obtidas do export Figma fornecido para o desafio; a fonte Roboto Mono é distribuída localmente. Os ícones mobile de carrinho, busca e conta, a seta de ordenação e o ícone de fechar usam os SVGs exportados. No desktop, os ícones de carrinho, busca e conta continuam sendo aproximações da biblioteca Lucide, pois os equivalentes não estavam separados no export.
 
