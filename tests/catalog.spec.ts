@@ -79,6 +79,23 @@ test('página inicial apresenta os quatro destaques do Diário da Cunhagem', asy
   await expect(blog.getByRole('heading', { name: 'Como proteger sua carteira' })).toBeVisible()
   await blog.locator('img').first().scrollIntoViewIfNeeded()
   await expect(blog.locator('img').first()).toHaveJSProperty('naturalWidth', 250)
+  for (const title of ['Como funciona a propriedade de NFTs', '10 artistas digitais para acompanhar', 'Raridade, atributos e procedência', 'Como proteger sua carteira']) {
+    await blog.getByRole('link', { name: `Ler mais: ${title}` }).click()
+    await expect(page).toHaveURL(/\/em-construcao\?/)
+    await expect(page.getByRole('heading', { name: 'Em construção' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await page.getByRole('link', { name: 'Voltar ao início' }).click()
+  }
+})
+
+test('links de conteúdo do rodapé levam à página em construção', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('footer').getByRole('link', { name: 'Como comprar NFTs' }).click()
+  await expect(page.getByRole('heading', { name: 'Como comprar NFTs' })).toBeVisible()
+  await page.getByRole('link', { name: 'Voltar ao início' }).click()
+  await expect(page.getByRole('heading', { name: 'Diário da Cunhagem' })).toBeVisible()
 })
 
 test('filtros mobile prendem e devolvem o foco', async ({ page }) => {

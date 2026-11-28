@@ -52,8 +52,9 @@ const profileRoute = createRoute({ getParentRoute: () => rootRoute, path: '/perf
 const walletsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/carteiras', beforeLoad: () => requireAccount('carteiras'), component: () => <AccountPage page="carteiras" /> })
 const checkoutRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pagamento', beforeLoad: () => requireAccount('pagamento'), component: CheckoutRoutePage })
 const orderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pedidos/$orderId', beforeLoad: ({ params }) => requireAccount(`pedido:${params.orderId}`), component: OrderRoutePage })
+const constructionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/em-construcao', validateSearch: (raw: Record<string, unknown>) => ({ assunto: typeof raw.assunto === 'string' ? raw.assunto.slice(0, 150) : '' }), component: ConstructionPage })
 const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute, profileRoute, walletsRoute, checkoutRoute, orderRoute]),
+  routeTree: rootRoute.addChildren([indexRoute, detailRoute, cartRoute, loginRoute, registerRoute, profileRoute, walletsRoute, checkoutRoute, orderRoute, constructionRoute]),
   defaultPreload: 'intent',
   parseSearch: input => Object.fromEntries(new URLSearchParams(input)),
   stringifySearch: search => {
@@ -64,6 +65,11 @@ const router = createRouter({
   },
 })
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
+
+function ConstructionPage() {
+  const { assunto } = constructionRoute.useSearch()
+  return <main className="shell construction-page"><h1>Em construção</h1>{assunto && <h2>{assunto}</h2>}<p>Estamos preparando este conteúdo. Volte em breve para conhecer as novidades.</p><Link className="button" to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Voltar ao início</Link></main>
+}
 
 function useCart() {
   const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
@@ -111,7 +117,7 @@ function Layout() {
   const realtime = useRealtime()
   const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null); if (router.state.location.pathname === '/perfil' || router.state.location.pathname === '/carteiras') void router.navigate({ to: '/' , search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } }) } })
   const count = cart.data?.items.reduce((total, item) => total + item.quantity, 0) ?? 0
-  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a><span title="Conteúdo indisponível nesta demonstração">Criadores</span><span title="Conteúdo indisponível nesta demonstração">Aprenda</span></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><SearchIcon /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><CartIcon /> {count > 0 && <span className="cart-badge" aria-hidden="true">{count}</span>}</Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><AccountIcon /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link login-link"><img src="/assets/icons/login-desktop.svg" className="desktop-icon" alt="" aria-hidden="true" /><img src="/assets/icons/user-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<span className={realtime.connected ? 'sr-only' : 'shell connection-state'}>{realtime.connected ? 'Atualizações em tempo real conectadas' : 'Tempo real desconectado'}</span>{realtime.notice && <p className="shell realtime-notice" role="status">{realtime.notice}</p>}<Outlet /><SiteFooter /></>
+  return <><header className="site-header shell"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }} className="logo">KURIO</Link><nav aria-label="Navegação principal"><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Início</Link><a href="/#catalogo">Mercado</a><Link className="nav-pending" to="/em-construcao" search={{ assunto: 'Criadores' }}>Criadores</Link><Link className="nav-pending" to="/em-construcao" search={{ assunto: 'Aprenda' }}>Aprenda</Link></nav><div className="header-actions"><a href="/#busca" aria-label="Buscar NFTs"><SearchIcon /></a><Link to="/carrinho" aria-label={`Carrinho: ${count} itens`}><CartIcon /> {count > 0 && <span className="cart-badge" aria-hidden="true">{count}</span>}</Link>{session.isPending ? <span>Carregando sessão…</span> : session.isError ? <button onClick={() => session.refetch()}>Recarregar sessão</button> : session.data ? <><Link to="/perfil" className="session-name">{session.data.name}</Link><Link to="/perfil" className="account-link" aria-label="Meu perfil"><AccountIcon /></Link><button className="text-button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sair</button></> : <Link to="/entrar" className="account-link login-link"><img src="/assets/icons/login-desktop.svg" className="desktop-icon" alt="" aria-hidden="true" /><img src="/assets/icons/user-mobile.svg" className="mobile-icon" alt="" aria-hidden="true" /> Entrar</Link>}</div></header>{signOut.isError && <p role="alert" className="shell">Não foi possível sair. Tente novamente.</p>}<span className={realtime.connected ? 'sr-only' : 'shell connection-state'}>{realtime.connected ? 'Atualizações em tempo real conectadas' : 'Tempo real desconectado'}</span>{realtime.notice && <p className="shell realtime-notice" role="status">{realtime.notice}</p>}<Outlet /><SiteFooter /></>
 }
 
 function SiteFooter() {
@@ -125,8 +131,8 @@ function SiteFooter() {
     </div>
     <div className="footer-brand"><strong>KURIO</strong><span>Feito para colecionadores,<br />criadores e cultura</span><span>contato@email.com</span><span>+55 11 4002 8922</span></div>
     <div className="footer-columns">
-      <div><h2>Meu perfil</h2><Link to="/perfil">Meu perfil</Link>{['Minha coleção', 'Atividade', 'Estúdio do criador', 'Lista de interesse'].map(item => <span key={item} title={unavailable}>{item}</span>)}</div>
-      <div><h2>Central de ajuda</h2>{['Central de ajuda', 'Como comprar NFTs', 'Carteira e segurança', 'Política do mercado', 'Denunciar item'].map(item => <span key={item} title={unavailable}>{item}</span>)}</div>
+      <div><h2>Meu perfil</h2><Link to="/perfil">Meu perfil</Link>{['Minha coleção', 'Atividade', 'Estúdio do criador', 'Lista de interesse'].map(item => <Link key={item} to="/em-construcao" search={{ assunto: item }}>{item}</Link>)}</div>
+      <div><h2>Central de ajuda</h2>{['Central de ajuda', 'Como comprar NFTs', 'Carteira e segurança', 'Política do mercado', 'Denunciar item'].map(item => <Link key={item} to="/em-construcao" search={{ assunto: item }}>{item}</Link>)}</div>
       <div><h2>Coleções</h2>{['Arte digital', 'Fotografia', 'Música', 'Arte 3D', 'Utilidade'].map(collection => <Link key={collection} to="/" search={{ q: '', collection, network: '', sort: 'recent', page: 1 }} hash="catalogo">{collection}</Link>)}</div>
       <div><h2>Redes sociais</h2><div className="footer-social" role="img" aria-label="Redes sociais indisponíveis nesta demonstração">{['facebook', 'instagram', 'twitter', 'linkedin', 'youtube'].map(name => <img key={name} src={`/assets/icons/social-${name}.svg`} alt="" aria-hidden="true" />)}</div><h2>Carteiras compatíveis</h2><p className="footer-wallets">METAMASK · WALLETCONNECT · COINBASE</p></div>
     </div>
@@ -314,7 +320,7 @@ function HomeContent({ search, update }: { search: CatalogSearch; update: (value
       { image: 'nft-03.png', meta: '13 de setembro  |  Leitura de 2 min', title: '10 artistas digitais para acompanhar', description: 'Conheça criadores que moldam a cultura digital.' },
       { image: 'nft-04.png', meta: '15 de setembro  |  Leitura de 3 min', title: 'Raridade, atributos e procedência', description: 'Entenda raridade, procedência, direitos autorais e utilidade.' },
       { image: 'nft-09.png', meta: '15 de setembro  |  Leitura de 2 min', title: 'Como proteger sua carteira', description: 'Proteja sua carteira, seus ativos e sua identidade.' },
-    ].map(article => <article key={article.title}><img src={'/assets/' + article.image} alt="" loading="lazy" /><div><p className="blog-meta">{article.meta}</p><h3>{article.title}</h3><p>{article.description}</p></div></article>)}</div></section>
+    ].map(article => <article key={article.title}><img src={'/assets/' + article.image} alt="" loading="lazy" /><div><p className="blog-meta">{article.meta}</p><h3>{article.title}</h3><p>{article.description}</p><Link className="blog-read-more" to="/em-construcao" search={{ assunto: article.title }} aria-label={'Ler mais: ' + article.title}>Ler mais →</Link></div></article>)}</div></section>
     {isMobile && <MobileNavigation />}
   </main>
 }
