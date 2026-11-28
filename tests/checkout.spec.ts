@@ -34,6 +34,25 @@ async function prepare(page: Page) {
   await reviewPurchase(page)
 }
 
+test('valida dados do colecionador antes da revisão e permite corrigir', async ({ page }) => {
+  await prepare(page)
+  if (mobile(page)) await page.getByRole('button', { name: 'Editar dados do colecionador' }).click()
+  const name = page.getByLabel('Nome de exibição')
+  const email = page.getByLabel('E-mail', { exact: true })
+  await name.fill('  ')
+  await email.fill('ana@invalido')
+  await page.getByRole('button', { name: mobile(page) ? 'Salvar dados' : 'Revisar compra' }).click()
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await expect(email).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText('Informe um nome com pelo menos 2 caracteres.')).toBeVisible()
+  await expect(page.getByText('Informe um e-mail válido.')).toBeVisible()
+  await name.fill('Ana')
+  await email.fill('ana@kurio.test')
+  if (mobile(page)) await page.getByRole('button', { name: 'Salvar dados' }).click()
+  await reviewPurchase(page)
+  await expect(page.getByText('Ana · ana@kurio.test')).toBeVisible()
+})
+
 test('alterar dados após revisão exige nova revisão', async ({ page }) => {
   await prepare(page)
   await expect(page.getByRole('button', { name: 'Confirmar compra' })).toBeVisible()
