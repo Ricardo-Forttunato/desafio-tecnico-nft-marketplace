@@ -218,7 +218,8 @@ function AccountPage({ page }: { page: 'perfil' | 'carteiras' }) {
 }
 
 function NftCard({ nft }: { nft: Nft }) {
-  return <article className="card"><Link to="/nft/$nftId" params={{ nftId: nft.id }}><div className="card-image"><img src={nft.image} alt={`Arte digital ${nft.name}`} loading="lazy" /></div><h3>{nft.name}</h3><strong>{nft.price} ETH</strong></Link></article>
+  const isMobile = React.useSyncExternalStore(subscribeMobile, isMobileViewport, () => false)
+  return <article className="card"><Link to="/nft/$nftId" params={{ nftId: nft.id }}><div className="card-image"><img src={nft.image} alt={`Arte digital ${nft.name}`} loading="lazy" /></div><h3>{nft.name}</h3><strong>{nft.price} ETH</strong></Link>{isMobile && <div className="card-favorite"><FavoriteButton nftId={nft.id} /></div>}</article>
 }
 
 function subscribeMobile(callback: () => void) {

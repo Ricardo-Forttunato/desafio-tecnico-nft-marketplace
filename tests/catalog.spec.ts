@@ -90,6 +90,21 @@ test('página inicial apresenta os quatro destaques do Diário da Cunhagem', asy
   }
 })
 
+test('favorito no card mobile solicita login e preserva a escolha', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Controle do card disponível no layout mobile.')
+  await page.goto('/')
+  const card = page.locator('.card').filter({ hasText: 'Emerald Ape #042' })
+  await card.getByRole('button', { name: 'Adicionar aos favoritos' }).click()
+  await expect(page).toHaveURL(/\/entrar/)
+  await page.getByLabel('E-mail', { exact: true }).fill('ana@kurio.test')
+  await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page).toHaveURL(/\/nft\/1/)
+  await expect(page.getByRole('button', { name: 'Remover dos favoritos' })).toBeVisible()
+  await page.goto('/')
+  await expect(page.locator('.card').filter({ hasText: 'Emerald Ape #042' }).getByRole('button', { name: 'Remover dos favoritos' })).toBeVisible()
+})
+
 test('links de conteúdo do rodapé levam à página em construção', async ({ page }) => {
   await page.goto('/')
   await page.locator('footer').getByRole('link', { name: 'Como comprar NFTs' }).click()
