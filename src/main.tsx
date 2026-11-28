@@ -482,7 +482,7 @@ function CartRecommendations({ excludedIds }: { excludedIds: string[] }) {
 async function start() {
   if (import.meta.env.VITE_ENABLE_MOCKS !== 'false') {
     const { worker } = await import('./mocks/browser')
-    await worker.start({ onUnhandledRequest: 'bypass' })
+    await worker.start({ onUnhandledRequest: 'bypass', quiet: import.meta.env.PROD })
   }
   ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={queryClient}><RealtimeProvider><RouterProvider router={router} /></RealtimeProvider></QueryClientProvider></React.StrictMode>)
 }

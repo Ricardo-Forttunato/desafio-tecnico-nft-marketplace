@@ -12,7 +12,7 @@ As rotas usam o prefixo `/api`. Valores em ETH são strings decimais com até 18
 
 | Recurso | Operações e principais dados |
 | --- | --- |
-| Sessão | `GET /session`, `POST /session` (`email`, `password`), `DELETE /session`; `POST /users` (`name`, `email`, `password`) cria usuário e sessão. |
+| Sessão | `GET /session` retorna o usuário ou `null` para visitantes; uma sessão expirada, inválida ou divergente retorna 401. `POST /session` recebe `email` e `password`; `DELETE /session` encerra a sessão; `POST /users` (`name`, `email`, `password`) cria usuário e sessão. |
 | Catálogo | `GET /nfts` aceita `q`, `collection`, `network`, `tab`, `minPrice`, `maxPrice`, `sort` e `page`; retorna itens, total, paginação e contagens. `GET /nfts/:id` consulta um NFT. |
 | Favoritos | `GET /favorites`; `PUT /favorites/:id` recebe `favorite` e `userId`. |
 | Carrinho | `GET /cart`; `PUT /cart/:id` recebe `quantity` e `editionId`; `DELETE /cart/:id` recebe `editionId` na query. |

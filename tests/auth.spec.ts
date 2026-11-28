@@ -12,6 +12,23 @@ async function signOut(page: import('@playwright/test').Page) {
   } else await page.getByRole('button', { name: 'Sair' }).click()
 }
 
+test('consulta de visitante não gera erro e sessão expirada continua protegida', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Emerald Ape #042' })).toBeVisible()
+  const guest = await page.evaluate(async () => { const response = await fetch('/api/session'); return { status: response.status, data: await response.json() } })
+  expect(guest).toEqual({ status: 200, data: null })
+  await page.goto('/entrar')
+  await page.getByLabel('E-mail', { exact: true }).fill('ana@kurio.test')
+  await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expectSignedIn(page)
+  const expired = await page.evaluate(async () => {
+    await fetch('/api/__mock/expire-session', { method: 'POST' })
+    return (await fetch('/api/session', { headers: { 'X-Kurio-User-Id': 'demo-1' } })).status
+  })
+  expect(expired).toBe(401)
+})
+
 test('login e cadastro usam modal no desktop e tela no mobile', async ({ page }) => {
   await page.goto('/')
   if (page.viewportSize()!.width > 800) {

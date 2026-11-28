@@ -54,12 +54,14 @@ export const createAuthHandlers = (mergeGuestCart: (userId: string) => void) => 
   }),
   http.get('/api/session', async ({ request }) => {
     let session: Session | null = null
-    try { session = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null } catch { /* invalid session */ }
+    const storedSession = localStorage.getItem(SESSION_KEY)
+    try { session = JSON.parse(storedSession ?? 'null') as Session | null } catch { /* invalid session */ }
+    const expectedUser = request.headers.get('X-Kurio-User-Id')
+    if (storedSession === null && !expectedUser) return HttpResponse.json(null)
     if (!session || typeof session.expiresAt !== 'number' || session.expiresAt <= Date.now()) {
       localStorage.removeItem(SESSION_KEY)
       return HttpResponse.json({ message: 'Sessão expirada ou inexistente.' }, { status: 401 })
     }
-    const expectedUser = request.headers.get('X-Kurio-User-Id')
     if (expectedUser && expectedUser !== session.userId) return HttpResponse.json({ message: 'Sessão alterada.' }, { status: 401 })
     const user = (await users()).find(item => item.id === session?.userId)
     return user ? HttpResponse.json(publicUser(user)) : HttpResponse.json({ message: 'Sessão inválida.' }, { status: 401 })

@@ -49,7 +49,7 @@ export async function getQuote(coupon: string, signal: AbortSignal): Promise<Quo
   return (await api.post<Quote>('/quote', { coupon }, { signal })).data
 }
 export async function getSession(signal: AbortSignal): Promise<User | null> {
-  try { return (await api.get<User>('/session', { signal })).data }
+  try { return (await api.get<User | null>('/session', { signal })).data }
   catch (error) { if (axios.isAxiosError(error) && error.response?.status === 401) return null; throw error }
 }
 export async function login(email: string, password: string): Promise<User> {
