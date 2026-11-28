@@ -7,6 +7,8 @@ export interface Nft {
   gallery?: string[]
   collection: string
   network: string
+  isNew: boolean
+  trending: boolean
   available: number
   version: number
   editions: Edition[]

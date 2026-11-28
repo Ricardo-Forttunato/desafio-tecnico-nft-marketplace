@@ -14,7 +14,7 @@ const fixtures: Nft[] = names.map((name, i) => ({
   id: String(i + 1), name, price: prices[i], image: `/assets/${images[i]}.png`,
   ...(detailArtwork[i] ? { gallery: [`/assets/collection-artwork-${detailArtwork[i]}.png`] } : {}),
   collection: i < 6 ? ['Arte digital', 'Fotografia', 'Colecionáveis'][i % 3] : ['Música', 'Arte 3D', 'Generativa', 'Jogos', 'Assinaturas', 'Utilidade'][i - 6],
-  network: i === 8 ? 'Solana' : i % 2 === 0 ? 'Ethereum' : 'Polygon', available: 10, version: 1,
+  network: i === 8 ? 'Solana' : i % 2 === 0 ? 'Ethereum' : 'Polygon', isNew: [0, 1, 2, 3, 6, 9].includes(i), trending: [0, 2, 4, 6, 8].includes(i), available: 10, version: 1,
   editions: [
     { id: '1-1', label: '1/1', available: 1 },
     { id: '1-10', label: '1/10', available: 3 },
@@ -196,6 +196,7 @@ export const handlers = [
     const q = (params.get('q') ?? '').trim().toLocaleLowerCase('pt-BR')
     const collection = params.get('collection') ?? ''
     const network = params.get('network') ?? ''
+    const tab = params.get('tab') ?? ''
     const minPrice = params.get('minPrice') ?? ''
     const maxPrice = params.get('maxPrice') ?? ''
     let min: bigint | null = null
@@ -210,6 +211,7 @@ export const handlers = [
     const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
     const filtered = nfts.filter(nft => nft.name.toLocaleLowerCase('pt-BR').includes(q) &&
       (!collection || nft.collection === collection) && (!network || nft.network === network) &&
+      (tab !== 'new' || nft.isNew) && (tab !== 'trending' || nft.trending) &&
       (min === null || parseEth(nft.price) >= min) && (max === null || parseEth(nft.price) <= max))
     if (sort === 'price-asc') filtered.sort((a, b) => parseEth(a.price) < parseEth(b.price) ? -1 : parseEth(a.price) > parseEth(b.price) ? 1 : 0)
     if (sort === 'price-desc') filtered.sort((a, b) => parseEth(a.price) > parseEth(b.price) ? -1 : parseEth(a.price) < parseEth(b.price) ? 1 : 0)

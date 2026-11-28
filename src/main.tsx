@@ -31,6 +31,7 @@ const indexRoute = createRoute({
       q: typeof raw.q === 'string' ? raw.q : '',
       collection: typeof raw.collection === 'string' ? raw.collection : '',
       network: typeof raw.network === 'string' ? raw.network : '',
+      tab: raw.tab === 'new' || raw.tab === 'trending' ? raw.tab : '',
       sort: typeof raw.sort === 'string' ? raw.sort : 'recent',
       page: Number.isInteger(Number(raw.page)) && Number(raw.page) > 0 ? Number(raw.page) : 1,
       minPrice: validRange ? minPrice : '',
@@ -166,7 +167,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         else if (destination?.startsWith('pedido:')) void router.navigate({ to: '/pedidos/$orderId', params: { orderId: destination.slice(7) } })
         else {
           const params = new URLSearchParams(catalogSearch ?? '')
-          void router.navigate({ to: '/', search: { q: params.get('q') ?? '', collection: params.get('collection') ?? '', network: params.get('network') ?? '', sort: params.get('sort') ?? 'recent', page: Math.max(1, Number(params.get('page')) || 1), minPrice: params.get('minPrice') ?? '', maxPrice: params.get('maxPrice') ?? '' } })
+          const tab = params.get('tab')
+          void router.navigate({ to: '/', search: { q: params.get('q') ?? '', collection: params.get('collection') ?? '', network: params.get('network') ?? '', tab: tab === 'new' || tab === 'trending' ? tab : '', sort: params.get('sort') ?? 'recent', page: Math.max(1, Number(params.get('page')) || 1), minPrice: params.get('minPrice') ?? '', maxPrice: params.get('maxPrice') ?? '' } })
         }
       }
     },
@@ -269,7 +271,7 @@ function CatalogFilters({ search, update, facets }: { search: CatalogSearch; upd
     <section className="filter-section" aria-labelledby="collections-heading"><h2 id="collections-heading">Coleções</h2><div className="filter-list">{collections.map(collection => <button key={collection} type="button" aria-pressed={search.collection === collection} onClick={() => update({ collection: search.collection === collection ? '' : collection })}><span>{collection}</span>{facets && <span aria-hidden="true">({facets.collections[collection] ?? 0})</span>}</button>)}</div></section>
     <PriceFilter key={(search.minPrice ?? '') + ':' + (search.maxPrice ?? '') + ':' + resetCount} search={search} update={update} />
     <section className="filter-section" aria-labelledby="networks-heading"><h2 id="networks-heading">Rede</h2><div className="filter-list">{networks.map(network => <button key={network} type="button" aria-pressed={search.network === network} onClick={() => update({ network: search.network === network ? '' : network })}><span>{network}</span>{facets && <span aria-hidden="true">({facets.networks[network] ?? 0})</span>}</button>)}</div></section>
-    <button className="text-button" type="button" onClick={() => { setResetCount(value => value + 1); update({ collection: '', network: '', minPrice: '', maxPrice: '' }) }}>Limpar filtros</button>
+    <button className="text-button" type="button" onClick={() => { setResetCount(value => value + 1); update({ collection: '', network: '', tab: '', minPrice: '', maxPrice: '' }) }}>Limpar filtros</button>
   </div>
 }
 
@@ -307,7 +309,7 @@ function HomeContent({ search, update }: { search: CatalogSearch; update: (value
     <section className="hero"><div><p className="eyebrow">Bem-vindo à Kurio</p><h1><span className="desktop-hero-copy">SEJA DONO DO FUTURO<br />DA ARTE DIGITAL</span><span className="mobile-hero-copy">SEJA DONO DA<br />CULTURA DIGITAL</span></h1><p className="desktop-hero-copy">Descubra NFTs selecionados de criadores emergentes e consagrados. Colecione arte digital rara, apoie artistas e tenha uma parte da cultura da internet.</p><p className="mobile-hero-copy">Descubra NFTs selecionados de criadores do mundo todo.</p><a className="button" href="#catalogo">EXPLORAR</a></div><div className="hero-art"><img src="/assets/hero.png" alt="Macaco digital com óculos e jaqueta verde" /><img className="hero-secondary" src="/assets/nft-04.png" alt="" /></div><div className="hero-indicators" aria-hidden="true"><span /><span /><span /></div></section>
     <section className="catalog" id="catalogo" aria-label="Catálogo de NFTs">
       {!isMobile && <aside className="catalog-sidebar"><CatalogFilters search={search} update={update} facets={query.data?.facets} /><section className="featured-nft"><h2>NFT em destaque</h2><p>Oferta limitada</p><Link to="/nft/$nftId" params={{ nftId: '2' }}><img src="/assets/nft-18.png" alt="Conheça o NFT Sage Nomad" loading="lazy" /></Link></section></aside>}
-      <div><div className="catalog-tools"><div className="catalog-tabs"><span className="active-tab">Todos os NFTs</span><span>Novos lançamentos</span><span>Em alta</span></div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>
+      <div><div className="catalog-tools"><div className="catalog-tabs" aria-label="Filtros de destaque">{([{ label: 'Todos os NFTs', value: '' }, { label: 'Novos lançamentos', value: 'new' }, { label: 'Em alta', value: 'trending' }] as const).map(tab => <button key={tab.label} type="button" className={(search.tab ?? '') === tab.value ? 'active-tab' : undefined} aria-pressed={(search.tab ?? '') === tab.value} onClick={() => update({ tab: tab.value })}>{tab.label}</button>)}</div><label className="sort">Ordenar por: <select value={search.sort} onChange={e => update({ sort: e.target.value })}><option value="recent">Listados recentemente</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option></select></label></div>
       {!isMobile && <label className="search" htmlFor="busca"><SearchIcon /><span className="sr-only">Buscar NFTs</span><input id="busca" type="search" placeholder="Explorar coleções" value={search.q} onChange={e => update({ q: e.target.value })} /></label>}
       {query.isPending ? <div className="grid" aria-label="Carregando catálogo">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton" />)}</div> : query.isError ? <div role="alert"><p>Não foi possível carregar os NFTs.</p><button onClick={() => query.refetch()}>Tentar novamente</button></div> : query.data.items.length === 0 ? <p role="status">Nenhum NFT encontrado para estes filtros.</p> : <><p className="result-count" aria-live="polite">{query.data.total} NFTs encontrados {query.isFetching ? '· Atualizando…' : ''}</p><div className="grid">{query.data.items.map(nft => <NftCard key={nft.id} nft={nft} />)}</div><nav className="pagination" aria-label="Paginação">{Array.from({ length: query.data.pages }, (_, i) => <button key={i} aria-current={search.page === i + 1 ? 'page' : undefined} onClick={() => update({ page: i + 1 })}>{i + 1}</button>)}</nav></>}
       </div>

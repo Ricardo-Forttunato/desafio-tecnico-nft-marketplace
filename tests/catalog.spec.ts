@@ -113,6 +113,28 @@ test('links de conteúdo do rodapé levam à página em construção', async ({ 
   await expect(page.getByRole('heading', { name: 'Diário da Cunhagem' })).toBeVisible()
 })
 
+test('abas filtram o catálogo e preservam seleção, combinação e histórico', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Novos lançamentos' }).click()
+  await expect(page).toHaveURL(/tab=new/)
+  await expect(page.locator('.result-count')).toContainText('6 NFTs encontrados')
+  await expect(page.getByRole('button', { name: 'Novos lançamentos' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Em alta', exact: true }).click()
+  await expect(page).toHaveURL(/tab=trending/)
+  await expect(page.locator('.result-count')).toContainText('5 NFTs encontrados')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Em alta', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const mobile = page.viewportSize()!.width <= 800
+  if (mobile) await page.getByRole('button', { name: 'Filtros' }).click()
+  await page.getByRole('button', { name: 'Ethereum', exact: true }).click()
+  if (mobile) await page.getByRole('button', { name: 'Ver resultados' }).click()
+  await expect(page.locator('.result-count')).toContainText('4 NFTs encontrados')
+  await page.goBack()
+  await expect(page.locator('.result-count')).toContainText('5 NFTs encontrados')
+  await page.getByRole('button', { name: 'Todos os NFTs' }).click()
+  await expect(page.locator('.result-count')).toContainText('12 NFTs encontrados')
+})
+
 test('filtros mobile prendem e devolvem o foco', async ({ page }) => {
   test.skip(page.viewportSize()!.width > 800, 'Diálogo disponível no layout mobile')
   await page.goto('/')

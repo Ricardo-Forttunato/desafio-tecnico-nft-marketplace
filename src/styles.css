@@ -47,6 +47,7 @@
 .mobile-navigation{display:none}
 .hero-art{position:relative;min-width:0}.hero-art>img:first-child{display:block}.hero-secondary,.hero-indicators{display:none}
 .catalog-tabs{display:flex;gap:22px;align-items:center;white-space:nowrap}
+.catalog-tabs button{padding:0 0 8px;border:0;border-bottom:2px solid transparent;background:transparent;color:#f5f1eb;cursor:pointer}.catalog-tabs button[aria-pressed=true]{color:#e89b55;border-bottom-color:#d28a4c;font-weight:700}
 @media(max-width:800px){
   body:has(.home-page) .site-header{display:none}
   .home-page{padding-bottom:100px}
@@ -60,7 +61,7 @@
   .home-page .hero .button{background:none;padding:0;color:#e89b55;font-size:12px}
   .home-page .catalog-tools{align-items:stretch;flex-direction:column;gap:12px}
   .catalog-tabs{gap:8px;overflow-x:auto;font-size:12px}
-  .catalog-tabs>span{padding-bottom:8px}
+  .catalog-tabs>span,.catalog-tabs>a{padding-bottom:8px}
   .home-page .sort{align-self:flex-end}
   .home-page .grid{gap:24px 14px}
   .home-page .card-image{border-radius:20px;padding:5px;overflow:hidden}
