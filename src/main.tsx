@@ -342,7 +342,7 @@ function Detail() {
     mutationFn: (value: { quantity: number; editionId: string }) => setCartItem(nftId, value.quantity, value.editionId),
     onSuccess: data => queryClient.setQueryData(cartKey, data),
   })
-  if (query.isPending) return <main className="shell detail"><div className="skeleton" aria-label="Carregando NFT" /></main>
+  if (query.isPending) return <main className="shell detail nft-loading"><div className="skeleton" aria-label="Carregando NFT" /></main>
   if (query.isError) {
     if (axios.isAxiosError(query.error) && query.error.response?.status === 404) return <main className="shell detail"><h1>NFT não encontrado</h1><p>Confira o endereço ou volte ao catálogo.</p><Link to="/" search={{ q: '', collection: '', network: '', sort: 'recent', page: 1 }}>Voltar ao início</Link></main>
     return <main className="shell detail"><h1>Não foi possível carregar o NFT</h1><p role="alert">Verifique a conexão e tente novamente.</p><Button onClick={() => void query.refetch()}>Tentar novamente</Button></main>
