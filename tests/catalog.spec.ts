@@ -135,6 +135,21 @@ test('abas filtram o catálogo e preservam seleção, combinação e histórico'
   await expect(page.locator('.result-count')).toContainText('12 NFTs encontrados')
 })
 
+test('paginação restaura resultados pelo histórico e reinicia ao filtrar', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('Emerald Ape #042')).toBeVisible()
+  await page.getByRole('navigation', { name: 'Paginação' }).getByRole('button', { name: '2' }).click()
+  await expect(page).toHaveURL(/page=2/)
+  await expect(page.getByText('Emerald Origin #011')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Emerald Origin #011')).toBeVisible()
+  await page.getByRole('button', { name: 'Novos lançamentos' }).click()
+  await expect(page).toHaveURL(/page=1/)
+  await expect(page.locator('.result-count')).toContainText('6 NFTs encontrados')
+  await page.goBack()
+  await expect(page.getByText('Emerald Origin #011')).toBeVisible()
+})
+
 test('filtros mobile prendem e devolvem o foco', async ({ page }) => {
   test.skip(page.viewportSize()!.width > 800, 'Diálogo disponível no layout mobile')
   await page.goto('/')

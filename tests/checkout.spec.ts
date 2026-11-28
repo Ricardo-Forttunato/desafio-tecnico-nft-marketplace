@@ -131,6 +131,17 @@ test('compra confirmada gera recibo persistente e esvazia apenas o comprado', as
   await expect(page.getByText('Disponibilidade: 9 edições')).toBeVisible()
 })
 
+test('cliques repetidos na confirmação não criam pedidos duplicados', async ({ page }) => {
+  await prepare(page)
+  let requests = 0
+  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/orders') requests++ })
+  await page.getByRole('button', { name: 'Confirmar compra' }).dblclick({ delay: 10 })
+  await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
+  expect(requests).toBe(1)
+  await page.goto('/nft/1')
+  await expect(page.getByText('Disponibilidade: 9 edições')).toBeVisible()
+})
+
 test('compra de edições distintas reserva e registra cada edição', async ({ page }) => {
   await prepare(page)
   await page.goto('/nft/1')
