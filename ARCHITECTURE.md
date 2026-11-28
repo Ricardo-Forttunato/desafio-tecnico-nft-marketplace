@@ -35,3 +35,13 @@ A sessão simulada expira em 24 horas e usa armazenamento local. Senhas são der
 `socket.io-client` conecta via WebSocket a um endpoint interceptado pelo MSW; `@mswjs/socket.io-binding` implementa o protocolo para a simulação. `nft.updated` e `order.updated` carregam `id`, `resourceId` e `version`; pedidos também carregam `userId`. O cliente descarta versões repetidas ou antigas e eventos de pedido de outra sessão. Em conexão, evento e reconexão, cancela consultas ativas e reconcilia catálogo, detalhe, carrinho, cotação e pedidos via REST. Falhas de reconciliação usam nova tentativa com intervalo crescente de 1 a 10 segundos; o checkout bloqueia a confirmação enquanto desconectado ou sincronizando.
 
 O servidor simulado de eventos vive na aba: não compartilha conexões entre dispositivos nem reproduz todos os recursos de um servidor Socket.IO. Os comandos de atualização, interrupção, reset e falhas estão no README.
+
+## Interface e limitações
+
+As contagens dos filtros refletem os dados do catálogo simulado. O filtro de preço oferece controles deslizantes até 12,3 ETH e campos para informar valores exatos, inclusive acima desse limite.
+
+Links para conteúdos fora do escopo levam a uma página em construção. No pagamento mobile, apenas provedores com carteira cadastrada podem ser selecionados; antes do envio, um diálogo apresenta os dados e valores para revisão. As conexões de carteira e os pagamentos são simulados.
+
+As miniaturas adicionais do Emerald Ape disponíveis nos assets mostram a mesma imagem. No cabeçalho desktop, o ícone de conta usa Lucide; os ícones de busca e carrinho usam os SVGs do protótipo.
+
+As referências visuais do Playwright foram geradas no Windows com Chromium e verificam mudanças em relação às imagens versionadas. Diferenças de sistema, fontes ou versão do navegador podem afetar a comparação. Os resultados das auditorias Lighthouse e as condições de execução estão no README e nos relatórios versionados.
