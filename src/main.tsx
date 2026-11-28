@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import axios from 'axios'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
-import { Heart, Search, ShoppingCart, UserRound, Eye, EyeOff, ChevronLeft, Trash2 } from 'lucide-react'
+import { Heart, Search, ShoppingCart, UserRound, Eye, EyeOff, ChevronLeft, Trash2, MapPin, BadgePercent, Download, TriangleAlert, LogOut } from 'lucide-react'
 import { configureSessionRecovery, getCart, getCatalog, getFavorites, getNft, getQuote, getSession, login, logout, register, removeCartItem, setCartItem, setFavorite, type CatalogSearch } from './api'
 import { formatEth, parseEth } from './money'
 import { ProfilePage, WalletsPage } from './account'
@@ -215,8 +215,9 @@ function OrderRoutePage() {
 
 function AccountPage({ page }: { page: 'perfil' | 'carteiras' }) {
   const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => getSession(signal), retry: false })
+  const signOut = useMutation({ mutationFn: logout, onSuccess: () => { clearPrivateCache(); queryClient.setQueryData(['session'], null); void router.navigate({ to: '/', search: { q: '', collection: '', network: '', sort: 'recent', page: 1 } }) } })
   if (!session.data) return <main className="shell detail"><p>Entre para acessar sua conta.</p><Link to="/entrar">Entrar</Link></main>
-  return <main className="shell account-layout"><nav className="account-nav" aria-label="Minha conta"><h2>Meu perfil</h2><Link to="/perfil">Dados do perfil</Link><Link to="/carteiras">Carteiras</Link></nav><div>{page === 'perfil' ? <ProfilePage userId={session.data.id} /> : <WalletsPage userId={session.data.id} />}</div></main>
+  return <main className="shell account-layout"><nav className="account-nav" aria-label="Minha conta"><h2>Meu perfil</h2><Link to="/perfil"><UserRound aria-hidden="true" />Dados do perfil</Link><Link to="/carteiras"><MapPin aria-hidden="true" />Carteiras</Link>{[{ label: 'Atividade', icon: ShoppingCart }, { label: 'Lista de interesse', icon: Heart }, { label: 'Ofertas', icon: BadgePercent }, { label: 'Arquivos baixados', icon: Download }, { label: 'Suporte', icon: TriangleAlert }].map(({ label, icon: Icon }) => <Link key={label} to="/em-construcao" search={{ assunto: label }}><Icon aria-hidden="true" />{label}</Link>)}<button className="account-signout" type="button" aria-label="Encerrar sessão" disabled={signOut.isPending} onClick={() => signOut.mutate()}><LogOut aria-hidden="true" />Sair</button>{signOut.isError && <p role="alert">Não foi possível sair. Tente novamente.</p>}</nav><div>{page === 'perfil' ? <ProfilePage userId={session.data.id} /> : <WalletsPage userId={session.data.id} />}</div></main>
 }
 
 function NftCard({ nft, allowFavorite = false }: { nft: Nft; allowFavorite?: boolean }) {

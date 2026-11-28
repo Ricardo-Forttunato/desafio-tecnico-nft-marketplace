@@ -18,6 +18,7 @@ export function ProfilePage({ userId }: { userId: string }) {
 
 function ProfileForm({ userId, initial, onSave }: { userId: string; initial: Profile; onSave: (data: Profile) => void }) {
   const [avatar, setAvatar] = React.useState(initial.avatar)
+  const avatarInput = React.useRef<HTMLInputElement>(null)
   const [avatarError, setAvatarError] = React.useState('')
   const [passwordError, setPasswordError] = React.useState('')
   const profile = useMutation({ mutationFn: (value: Profile) => updateProfile(userId, value), onSuccess: onSave })
@@ -52,7 +53,7 @@ function ProfileForm({ userId, initial, onSave }: { userId: string; initial: Pro
     <label>E-mail de contato<input name="email" type="email" defaultValue={initial.email} required /></label>
     <label>Nome ENS<input name="ens" defaultValue={initial.ens} placeholder="nome.eth" /></label>
     <label>Apelido da carteira<input name="walletNickname" defaultValue={initial.walletNickname} /></label>
-    <div><span>Avatar</span><div className="avatar-editor">{avatar && <img src={avatar} alt="Avatar selecionado" />}<label className="file-label">Alterar avatar<input type="file" accept="image/png,image/jpeg,image/webp" onChange={selectAvatar} /></label>{avatar && <button type="button" onClick={() => setAvatar(null)}>Remover avatar</button>}</div>{avatarError && <p role="alert">{avatarError}</p>}</div>
+    <div className="avatar-field"><span>Avatar</span><div className="avatar-editor"><div className="avatar-preview">{avatar ? <img className="avatar-photo" src={avatar} alt="Avatar selecionado" /> : <img className="avatar-placeholder" src="/assets/icons/avatar-empty.svg" alt="" />}</div><label className="file-label">Alterar<input ref={avatarInput} type="file" aria-label="Alterar avatar" accept="image/png,image/jpeg,image/webp" onChange={selectAvatar} /></label><button type="button" aria-label="Remover avatar" disabled={!avatar && !avatarError} onClick={() => { setAvatar(null); setAvatarError(''); if (avatarInput.current) avatarInput.current.value = '' }}>Remover</button></div>{avatarError && <p role="alert">{avatarError}</p>}</div>
     {profile.isError && <p role="alert">{errorMessage(profile.error)}</p>}{profile.isSuccess && <p role="status">Perfil salvo.</p>}
     <button className="button" type="submit" disabled={profile.isPending || !!avatarError}>Salvar perfil</button>
   </form><h2>Alterar senha</h2><form className="account-form password-form" onSubmit={submitPassword}>
