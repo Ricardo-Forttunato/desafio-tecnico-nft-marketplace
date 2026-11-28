@@ -28,7 +28,9 @@ test('faixa de preço combina com filtros e preserva precisão e histórico', as
   if (mobile) await page.getByRole('button', { name: 'Ver resultados' }).click()
   await expect(page.getByText('Emerald Ape #042')).toHaveCount(0)
   await expect(page.getByText('Sage Nomad #009')).toBeVisible()
+  if (mobile) await page.getByRole('button', { name: 'Filtros' }).click()
   await page.getByLabel('Ordenar por:').selectOption('price-desc')
+  if (mobile) await page.getByRole('button', { name: 'Ver resultados' }).click()
   await expect(page.locator('.card h3').first()).toHaveText('Sage Nomad #009')
   await expect(page).toHaveURL(/minPrice=1\.190000000000000001/)
   await page.reload()
@@ -107,6 +109,7 @@ test('favorito no card mobile solicita login e preserva a escolha', async ({ pag
 
 test('links de conteúdo do rodapé levam à página em construção', async ({ page }) => {
   await page.goto('/')
+  if (page.viewportSize()!.width <= 800) await page.locator('footer').getByText('Central de ajuda', { exact: true }).first().click()
   await page.locator('footer').getByRole('link', { name: 'Como comprar NFTs' }).click()
   await expect(page.getByRole('heading', { name: 'Como comprar NFTs' })).toBeVisible()
   await page.getByRole('link', { name: 'Voltar ao início' }).click()
@@ -171,7 +174,7 @@ test('ícones exportados são exibidos no mobile com controles acessíveis', asy
   const cartIcon = cart.locator('img')
   await expect(cartIcon).toBeVisible()
   await expect(cartIcon).toHaveJSProperty('naturalWidth', 18)
-  await expect.poll(async () => (await cartIcon.boundingBox())?.width).toBe(18)
+  await expect.poll(async () => (await cartIcon.boundingBox())?.width).toBe(22)
   await expect(page.getByRole('link', { name: 'Entrar' }).locator('img')).toHaveJSProperty('naturalWidth', 14)
   await expect(page.locator('.search img')).toHaveJSProperty('naturalWidth', 22)
   await expect(page.getByRole('button', { name: 'Filtros' }).locator('img')).toHaveJSProperty('naturalWidth', 45)
@@ -184,6 +187,7 @@ test('ícones exportados são exibidos no mobile com controles acessíveis', asy
 test('início mobile apresenta busca e navegação inferior acessível', async ({ page }) => {
   test.skip(page.viewportSize()!.width > 800, 'Navegação disponível no layout mobile')
   await page.goto('/')
+  await expect(page.getByLabel('Ordenar por:')).toHaveCount(0)
   const search = page.getByRole('searchbox', { name: 'Buscar NFTs' })
   const hero = page.locator('.hero')
   await expect(search).toBeVisible()
@@ -197,6 +201,7 @@ test('início mobile apresenta busca e navegação inferior acessível', async (
 
 test('ordenação utiliza a seta exportada', async ({ page }) => {
   await page.goto('/')
+  if (page.viewportSize()!.width <= 800) await page.getByRole('button', { name: 'Filtros' }).click()
   const select = page.getByLabel('Ordenar por:')
   await expect.poll(() => select.evaluate(element => getComputedStyle(element).backgroundImage)).toContain('/assets/icons/arrow-down.svg')
 })

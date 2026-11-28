@@ -4,7 +4,9 @@ async function signIn(page: import('@playwright/test').Page, email: string) {
   await page.getByLabel('E-mail').fill(email)
   await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  await expect(page).not.toHaveURL(/\/entrar/)
+  if (page.viewportSize()!.width <= 800 && new URL(page.url()).pathname === '/') await expect(page.getByRole('navigation', { name: 'Navegação mobile' }).getByRole('link', { name: 'Meu perfil' })).toBeVisible()
+  else await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
 }
 
 test('favoritar retoma após login e permanece isolado por usuário', async ({ page }) => {

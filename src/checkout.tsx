@@ -6,6 +6,10 @@ import type { Collector, Order, OrderInput } from './types'
 import { useRealtime } from './realtime'
 import { Button } from './components/ui/button'
 import { formatEth, parseEth } from './money'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
+
+function subscribeMobile(callback: () => void) { const media = window.matchMedia('(max-width: 800px)'); media.addEventListener('change', callback); return () => media.removeEventListener('change', callback) }
+function mobileViewport() { return window.matchMedia('(max-width: 800px)').matches }
 
 type Attempt = { key: string; input: OrderInput }
 type CheckoutDraft = Collector & { slot: 'primary' | 'secondary' }
@@ -26,6 +30,10 @@ function readDraft(id: string): CheckoutDraft | null {
 function message(error: unknown) { return axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : 'Não foi possível concluir. Você pode recuperar esta tentativa sem criar outra compra.' }
 
 export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder: (id: string) => void }) {
+  const isMobile = React.useSyncExternalStore(subscribeMobile, mobileViewport, () => false)
+  const [mobileReviewOpen, setMobileReviewOpen] = React.useState(false)
+  const [mobileEditorOpen, setMobileEditorOpen] = React.useState(false)
+  const [mobileError, setMobileError] = React.useState('')
   const client = useQueryClient()
   const realtime = useRealtime()
   const [draft, setDraft] = React.useState(() => readDraft(userId))
@@ -57,6 +65,7 @@ export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder:
         sessionStorage.removeItem(attemptKey(userId))
         setAttempt(null)
         setCollector(null)
+        setMobileReviewOpen(false)
         void client.invalidateQueries({ queryKey: ['cart', userId] })
         void client.invalidateQueries({ queryKey: ['quote', userId] })
         void client.invalidateQueries({ queryKey: ['pending-order', userId] })
@@ -65,9 +74,16 @@ export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder:
   })
   if (cart.isPending || wallets.isPending || profile.isPending || pending.isPending) return <main className="shell detail"><div className="skeleton" aria-label="Carregando pagamento" /></main>
   if (cart.isError || wallets.isError || profile.isError || pending.isError) return <main className="shell detail"><h1>Pagamento</h1><p role="alert">Não foi possível carregar os dados.</p><button onClick={() => { void cart.refetch(); void wallets.refetch(); void profile.refetch(); void pending.refetch() }}>Tentar novamente</button></main>
+  const profileData = profile.data
+  const cartData = cart.data
   const unavailable = cart.data.items.some(item => item.quantity > (item.nft.editions.find(edition => edition.id === item.editionId)?.available ?? 0))
   function saveDraft(nextSlot = slot) {
-    if (!formRef.current) return
+    if (!formRef.current) {
+      const value: CheckoutDraft = { ...(draft ?? { name: profileData.name, email: profileData.email }), slot: nextSlot }
+      sessionStorage.setItem(draftKey(userId), JSON.stringify(value))
+      setDraft(value)
+      return
+    }
     const form = new FormData(formRef.current)
     const value: CheckoutDraft = { name: String(form.get('name') ?? ''), email: String(form.get('email') ?? ''), username: String(form.get('username') ?? ''), profileName: String(form.get('profileName') ?? ''), secondaryAddress: String(form.get('secondaryAddress') ?? ''), referralCode: String(form.get('referralCode') ?? ''), ens: String(form.get('ens') ?? ''), notes: String(form.get('notes') ?? ''), slot: nextSlot }
     sessionStorage.setItem(draftKey(userId), JSON.stringify(value))
@@ -95,6 +111,31 @@ export function CheckoutPage({ userId, openOrder }: { userId: string; openOrder:
     sessionStorage.setItem(attemptKey(userId), JSON.stringify(value))
     setAttempt(value)
     order.mutate(value)
+  }
+  async function beginMobileReview() {
+    if (!quote.data || !wallets.data?.[slot] || unavailable || realtime.synchronizing || !realtime.connected) return
+    const value: Collector = { name: (draft?.name ?? profileData.name).trim(), email: (draft?.email ?? profileData.email).trim(), username: draft?.username ?? profileData.username, profileName: draft?.profileName ?? profileData.walletNickname, ens: draft?.ens ?? profileData.ens, secondaryAddress: draft?.secondaryAddress ?? '', referralCode: draft?.referralCode ?? '', notes: draft?.notes ?? '' }
+    if (value.name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)) { setMobileError('Confira o nome e o e-mail do colecionador.'); setMobileEditorOpen(true); return }
+    setMobileError('')
+    if (!connected) { try { await connection.mutateAsync() } catch { return } }
+    setCollector(value)
+    setReviewFingerprint(JSON.stringify({ items: cartData.items, quote: quote.data, wallet: wallets.data[slot] }))
+    setMobileReviewOpen(true)
+  }
+  if (isMobile && !attempt && !pending.data && cart.data.items.length) {
+    const selectedWallet = wallets.data[slot]
+    const types = ['WalletConnect', 'MetaMask', 'Coinbase', ...(selectedWallet && !['WalletConnect', 'MetaMask', 'Coinbase'].includes(selectedWallet.type) ? [selectedWallet.type] : [])]
+    return <main className="shell detail checkout-page checkout-mobile-page"><div className="checkout-heading"><a className="checkout-back" href="/carrinho" aria-label="Voltar ao carrinho">‹</a><h1 aria-label="Pagamento">Pagamento com carteira</h1></div>
+      <section className="mobile-wallet-section" aria-labelledby="mobile-wallet-title"><div className="checkout-wallet-heading"><h2 id="mobile-wallet-title">{connected ? 'Carteira conectada' : 'Carteira selecionada'}</h2><a href="/carteiras">Trocar carteira</a></div>
+        {!wallets.data.primary && !wallets.data.secondary ? <p>Cadastre uma carteira para continuar. <a href="/carteiras">Cadastrar carteira</a></p> : <fieldset className="mobile-wallet-list"><legend className="sr-only">Selecionar carteira cadastrada</legend>{(['primary', 'secondary'] as const).map(key => { const wallet = wallets.data[key]; return wallet && <label key={key} className="mobile-wallet-entry"><input type="radio" name="mobileWallet" checked={slot === key} disabled={connection.isPending} onChange={() => selectWallet(key)} /><span><strong>{wallet.label}</strong><span className="mobile-wallet-address" title={wallet.address}>{wallet.address.length > 18 ? `${wallet.address.slice(0, 8)}…${wallet.address.slice(-4)}` : wallet.address}</span><span>Rede {wallet.network}</span></span></label> })}</fieldset>}
+      </section>
+      <section className="mobile-provider-section" aria-labelledby="mobile-provider-title"><h2 id="mobile-provider-title">Carteira e rede</h2><fieldset><legend className="sr-only">Tipo de carteira cadastrada</legend>{types.map(type => { const key = (['primary', 'secondary'] as const).find(candidate => wallets.data[candidate]?.type === type); return <label key={type} className="mobile-provider-entry"><span className="mobile-provider-icon" aria-hidden="true">{type === 'WalletConnect' ? 'W' : type === 'MetaMask' ? 'M' : '◉'}</span><span>{type === 'Coinbase' ? 'Coinbase Wallet' : type}</span><input type="radio" name="mobileProvider" checked={selectedWallet?.type === type} disabled={!key || connection.isPending} onChange={() => { if (key) selectWallet(key) }} /><span className="sr-only">{!key ? ' — cadastre uma carteira deste tipo para selecionar' : ''}</span></label> })}</fieldset></section>
+      {unavailable && <p role="alert">A quantidade solicitada excede a disponibilidade. Ajuste o carrinho antes de continuar.</p>}{quote.isPending ? <div className="skeleton quote-skeleton" aria-label="Calculando resumo" /> : quote.isError ? <p role="alert">Não foi possível calcular a cotação. Volte ao carrinho e revise o cupom.</p> : <p className="mobile-payment-total">Total: <strong>{quote.data.total} ETH</strong></p>}
+      {connection.isError && <p role="alert">{message(connection.error)}</p>}{mobileError && !mobileEditorOpen && <p role="alert">{mobileError}</p>}{order.isError && <p role="alert">{message(order.error)}</p>}
+      <Button className="mobile-payment-action" disabled={!selectedWallet || !quote.data || quote.isFetching || connection.isPending || unavailable || realtime.synchronizing || !realtime.connected} onClick={() => void beginMobileReview()}>{connection.isPending ? 'Conectando…' : 'Confirmar compra'}</Button>
+      <Dialog open={mobileReviewOpen} onOpenChange={setMobileReviewOpen}><DialogContent className="mobile-review-dialog" closeLabel="Fechar revisão"><DialogTitle>Revise seu pedido</DialogTitle><DialogDescription>Confira os dados antes de confirmar a compra.</DialogDescription>{unavailable && <p role="alert">A quantidade solicitada excede a disponibilidade. Ajuste o carrinho antes de continuar.</p>}{reviewChanged && <p role="alert">Os dados mudaram. Feche e revise a compra novamente.</p>}<p>{collector?.name} · {collector?.email}</p><p>{selectedWallet?.label} · {selectedWallet?.network}</p><ul>{cart.data.items.map(item => <li key={`${item.nft.id}:${item.editionId}`}>{item.nft.name} × {item.quantity} · Edição {item.nft.editions.find(edition => edition.id === item.editionId)?.label}</li>)}</ul>{quote.data && <dl className="quote"><div><dt>Subtotal</dt><dd>{quote.data.subtotal} ETH</dd></div><div><dt>Desconto</dt><dd>− {quote.data.discount} ETH</dd></div><div><dt>Taxa de rede</dt><dd>{quote.data.networkFee} ETH</dd></div><div><dt>Total</dt><dd>{quote.data.total} ETH</dd></div></dl>}<button type="button" className="text-button" onClick={() => { setMobileReviewOpen(false); setMobileEditorOpen(true) }}>Editar dados do colecionador</button><Button disabled={!connected || !quote.data || quote.isFetching || order.isPending || reviewChanged || unavailable || realtime.synchronizing || !realtime.connected} onClick={confirm}>Confirmar compra</Button></DialogContent></Dialog>
+      <Dialog open={mobileEditorOpen} onOpenChange={setMobileEditorOpen}><DialogContent className="mobile-review-dialog" closeLabel="Fechar dados"><DialogTitle>Dados do colecionador</DialogTitle><DialogDescription>Estes dados serão usados para revisar o pedido.</DialogDescription><form ref={formRef} className="account-form mobile-collector-form" onChange={() => { saveDraft(); setCollector(null) }} onSubmit={event => { event.preventDefault(); saveDraft(); setMobileError(''); setMobileEditorOpen(false) }}><label>Nome de exibição<input name="name" defaultValue={draft?.name ?? profile.data.name} minLength={2} required /></label><label>Nome de usuário<input name="username" defaultValue={draft?.username ?? profile.data.username} maxLength={200} /></label><label>Nome do perfil<input name="profileName" defaultValue={draft?.profileName ?? profile.data.walletNickname} maxLength={200} /></label><label>ENS ou carteira secundária<input name="secondaryAddress" defaultValue={draft?.secondaryAddress ?? ''} maxLength={200} /></label><label>Código de indicação<input name="referralCode" defaultValue={draft?.referralCode ?? ''} maxLength={200} /></label><label>E-mail<input name="email" type="email" defaultValue={draft?.email ?? profile.data.email} required /></label><label>Nome ENS<input name="ens" defaultValue={draft?.ens ?? profile.data.ens} maxLength={200} /></label><label>Observação do colecionador (opcional)<textarea name="notes" defaultValue={draft?.notes ?? ''} maxLength={1000} rows={3} /></label>{mobileError && <p role="alert">{mobileError}</p>}<Button type="submit">Salvar dados</Button></form></DialogContent></Dialog>
+    </main>
   }
   return <main className="shell detail checkout-page"><p className="detail-breadcrumb"><a href="/">Início</a> / Mercado / Pagamento</p><div className="checkout-heading"><a className="checkout-back" href="/carrinho" aria-label="Voltar ao carrinho">‹</a><h1 aria-label="Pagamento"><span className="checkout-desktop-title">Pagamento</span><span className="checkout-mobile-title">Pagamento com carteira</span></h1></div>
     {attempt ? <section className="cart-summary"><h2>Recuperar tentativa</h2><p>Existe uma tentativa de compra em andamento. Recupere o resultado usando a mesma identificação.</p><button className="button" disabled={order.isPending} onClick={() => order.mutate(attempt)}>{order.isPending ? 'Consultando…' : 'Recuperar pedido'}</button>{order.isError && <p role="alert">{message(order.error)}</p>}</section> : pending.data ? <section className="cart-summary"><h2>Pedido em andamento</h2><p>Acompanhe o resultado antes de iniciar outra compra.</p><button className="button" onClick={() => { if (pending.data) openOrder(pending.data.id) }}>Acompanhar pedido</button></section> : !cart.data.items.length ? <p>Seu carrinho está vazio. <a href="/">Explorar NFTs</a></p> :

@@ -1,5 +1,18 @@
 import { test, expect, type Page } from '@playwright/test'
 
+const mobile = (page: Page) => page.viewportSize()!.width <= 800
+async function reviewPurchase(page: Page) {
+  if (mobile(page)) {
+    await page.getByRole('button', { name: 'Confirmar compra' }).click()
+    await expect(page.getByRole('dialog', { name: 'Revise seu pedido' })).toBeVisible()
+  } else {
+    const connect = page.getByRole('button', { name: 'Conectar carteira simulada' })
+    await expect(page.getByRole('button', { name: /^(Conectar carteira simulada|Desconectar carteira)$/ })).toBeVisible()
+    if (await connect.isVisible()) await connect.click()
+    await page.getByRole('button', { name: 'Revisar compra' }).click()
+  }
+}
+
 async function prepare(page: Page) {
   await page.goto('/carteiras')
   await page.getByLabel('E-mail', { exact: true }).fill('ana@kurio.test')
@@ -18,22 +31,29 @@ async function prepare(page: Page) {
   await page.getByRole('link', { name: 'Ver carrinho' }).click()
   await page.getByRole('link', { name: 'Conectar e finalizar' }).click()
   await expect(page.getByRole('heading', { name: 'Pagamento' })).toBeVisible()
-  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
-  await expect(page.getByRole('status')).toHaveText('Carteira conectada (simulação).')
-  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  await reviewPurchase(page)
 }
 
 test('alterar dados após revisão exige nova revisão', async ({ page }) => {
   await prepare(page)
   await expect(page.getByRole('button', { name: 'Confirmar compra' })).toBeVisible()
+  if (mobile(page)) await page.getByRole('button', { name: 'Editar dados do colecionador' }).click()
   await page.getByLabel('Nome de exibição').fill('Outro nome')
-  await expect(page.getByRole('button', { name: 'Confirmar compra' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  if (mobile(page)) await page.getByRole('button', { name: 'Salvar dados' }).click()
+  else await expect(page.getByRole('button', { name: 'Confirmar compra' })).toHaveCount(0)
+  await reviewPurchase(page)
   await expect(page.getByText('Outro nome · ana@kurio.test')).toBeVisible()
 })
 
 test('pagamento reúne cotação, cupom e carteira abaixo dos NFTs', async ({ page }) => {
   await prepare(page)
+  if (mobile(page)) {
+    const review = page.getByRole('dialog', { name: 'Revise seu pedido' })
+    await expect(review.getByText('Emerald Ape #042 × 1', { exact: false })).toBeVisible()
+    await expect(review.getByText('Taxa de rede')).toBeVisible()
+    await expect(review.getByText('1.206 ETH')).toBeVisible()
+    return
+  }
   const summary = page.locator('.checkout-summary')
   await expect(summary.getByRole('link', { name: 'Aplique aqui' })).toHaveAttribute('href', '/carrinho')
   await expect(summary.getByText('Desconto do lançamento')).toBeVisible()
@@ -51,14 +71,17 @@ test('pagamento reúne cotação, cupom e carteira abaixo dos NFTs', async ({ pa
 
 test('dados complementares do colecionador sobrevivem à atualização e ficam no pedido', async ({ page }) => {
   await prepare(page)
+  if (mobile(page)) await page.getByRole('button', { name: 'Editar dados do colecionador' }).click()
   await page.getByLabel('Nome de usuário').fill('colecionadora')
   await page.getByLabel('Observação do colecionador (opcional)').fill('Minha primeira coleção')
+  if (mobile(page)) await page.getByRole('button', { name: 'Salvar dados' }).click()
   await page.reload()
+  if (mobile(page)) { await reviewPurchase(page); await page.getByRole('button', { name: 'Editar dados do colecionador' }).click() }
   await expect(page.getByLabel('Nome de usuário')).toHaveValue('colecionadora')
   await expect(page.getByLabel('Observação do colecionador (opcional)')).toHaveValue('Minha primeira coleção')
-  await expect(page.getByLabel('Endereço da carteira')).toHaveValue('0x1111111111111111111111111111111111111111')
-  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
-  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  if (mobile(page)) await page.getByRole('button', { name: 'Salvar dados' }).click()
+  else await expect(page.getByLabel('Endereço da carteira')).toHaveValue('0x1111111111111111111111111111111111111111')
+  await reviewPurchase(page)
   await page.getByRole('button', { name: 'Confirmar compra' }).click()
   await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
   const collector = await page.evaluate(async () => {
@@ -80,6 +103,13 @@ test('seleção de rede usa carteira cadastrada e exige reconexão', async ({ pa
   await wallet.getByRole('button', { name: 'Salvar carteira secundária' }).click()
   await expect(wallet.getByRole('status')).toHaveText('Carteira salva.')
   await page.goto('/pagamento')
+  if (isMobile) {
+    await page.getByRole('radio', { name: /Carteira Polygon/ }).check()
+    await expect(page.getByRole('radio', { name: /Carteira Polygon/ })).toBeChecked()
+    await reviewPurchase(page)
+    await expect(page.getByRole('dialog', { name: 'Revise seu pedido' })).toContainText('Carteira Polygon · Polygon')
+    return
+  }
   await expect(page.getByRole('combobox', { name: 'Rede', exact: true })).toHaveValue('Ethereum')
   await page.getByRole('combobox', { name: 'Rede', exact: true }).selectOption('Polygon')
   await expect(page.getByRole('combobox', { name: 'Carteira', exact: true })).toHaveValue('secondary')
@@ -104,10 +134,27 @@ test('cartões de carteira no mobile selecionam a carteira cadastrada e exigem r
   const cards = page.getByRole('group', { name: 'Selecionar carteira cadastrada' })
   await expect(cards.getByRole('radio', { name: /Minha carteira/ })).toBeChecked()
   await cards.getByRole('radio', { name: /Reserva Polygon/ }).check()
-  await expect(page.getByRole('combobox', { name: 'Rede', exact: true })).toHaveValue('Polygon')
-  await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
-  await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeEnabled()
+  await expect(cards.getByRole('radio', { name: /Reserva Polygon/ })).toBeChecked()
+  await expect(page.getByText('Carteira selecionada')).toBeVisible()
+  await reviewPurchase(page)
+  await expect(page.getByRole('dialog', { name: 'Revise seu pedido' })).toContainText('Reserva Polygon · Polygon')
+})
+
+test('pagamento mobile apresenta provedores cadastrados e recupera conexão recusada', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Fluxo específico do pagamento mobile.')
+  await prepare(page)
+  await page.goto('/pagamento')
+  const providers = page.getByRole('group', { name: 'Tipo de carteira cadastrada' })
+  await expect(providers.getByRole('radio', { name: /MetaMask/ })).toBeChecked()
+  await expect(providers.getByRole('radio', { name: /WalletConnect/ })).toBeDisabled()
+  await expect(providers.getByRole('radio', { name: /Coinbase/ })).toBeDisabled()
+  await page.evaluate(() => localStorage.setItem('kurio:scenario:wallet-refused', '1'))
+  await page.getByRole('button', { name: 'Confirmar compra' }).click()
+  await expect(page.getByRole('alert')).toContainText('Conexão recusada')
+  await expect(page.getByRole('dialog', { name: 'Revise seu pedido' })).toHaveCount(0)
+  await page.evaluate(() => localStorage.removeItem('kurio:scenario:wallet-refused'))
+  await reviewPurchase(page)
+  await expect(page.getByRole('dialog', { name: 'Revise seu pedido' })).toBeVisible()
 })
 
 test('compra confirmada gera recibo persistente e esvazia apenas o comprado', async ({ page }) => {
@@ -151,8 +198,7 @@ test('compra de edições distintas reserva e registra cada edição', async ({ 
   await expect(page.getByRole('status')).toContainText('adicionado')
   await page.getByRole('link', { name: 'Ver carrinho' }).click()
   await page.getByRole('link', { name: 'Conectar e finalizar' }).click()
-  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
-  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  await reviewPurchase(page)
   await page.getByRole('button', { name: 'Confirmar compra' }).click()
   await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
   await expect(page.getByText('Edição 1/10', { exact: false })).toBeVisible()
@@ -188,9 +234,10 @@ test('atualização por Socket.IO exige nova revisão e bloqueia edição esgota
   await page.evaluate(async () => {
     await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '2.5', available: 0 }) })
   })
-  await expect(page.getByText('A quantidade solicitada excede a disponibilidade. Ajuste o carrinho antes de continuar.')).toBeVisible()
+  const unavailable = mobile(page) ? page.getByRole('dialog', { name: 'Revise seu pedido' }) : page
+  await expect(unavailable.getByText('A quantidade solicitada excede a disponibilidade. Ajuste o carrinho antes de continuar.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Confirmar compra' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
+  if (!mobile(page)) await expect(page.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
 })
 
 test('timeout recupera a mesma tentativa após refresh', async ({ page }) => {
@@ -232,8 +279,9 @@ test('outra conta não consegue adicionar edição reservada', async ({ page }) 
     localStorage.setItem('kurio:scenario:pending-duration-ms', '12000')
     await fetch('/api/__mock/nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '1', price: '1.19', available: 1 }) })
   })
-  await expect(page.getByText('Os dados mudaram. Revise a compra novamente.')).toBeVisible()
-  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  await expect(page.getByText(mobile(page) ? 'Os dados mudaram. Feche e revise a compra novamente.' : 'Os dados mudaram. Revise a compra novamente.')).toBeVisible()
+  if (mobile(page)) await page.getByRole('button', { name: 'Fechar revisão' }).click()
+  await reviewPurchase(page)
   await page.getByRole('button', { name: 'Confirmar compra' }).click()
   await expect(page.getByRole('heading', { name: 'Pedido pendente' })).toBeVisible()
   await page.getByRole('button', { name: 'Sair' }).click()
@@ -242,7 +290,9 @@ test('outra conta não consegue adicionar edição reservada', async ({ page }) 
   await page.getByLabel('E-mail', { exact: true }).fill('bruno@kurio.test')
   await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  await expect(page).not.toHaveURL(/\/entrar/)
+  if (mobile(page) && new URL(page.url()).pathname === '/') await expect(page.getByRole('navigation', { name: 'Navegação mobile' }).getByRole('link', { name: 'Meu perfil' })).toBeVisible()
+  else await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
   await page.goto('/nft/1')
   await expect(page.getByText('Disponibilidade: 0 edições')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeDisabled()
@@ -250,33 +300,37 @@ test('outra conta não consegue adicionar edição reservada', async ({ page }) 
 
 test('expiração no pagamento preserva dados e permite retomar após login', async ({ page }) => {
   await prepare(page)
+  if (mobile(page)) await page.getByRole('button', { name: 'Editar dados do colecionador' }).click()
   await page.getByLabel('Nome de exibição').fill('Ana em revisão')
   await page.getByLabel('E-mail', { exact: true }).fill('contato@example.test')
+  if (mobile(page)) { await page.getByRole('button', { name: 'Salvar dados' }).click(); await page.reload(); await expect(page.getByRole('heading', { name: 'Pagamento' })).toBeVisible() }
   await page.evaluate(async () => { await fetch('/api/__mock/expire-session', { method: 'POST' }) })
-  await page.getByRole('button', { name: 'Desconectar carteira' }).click()
-  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
+  if (mobile(page)) await page.getByRole('button', { name: 'Confirmar compra' }).click()
+  else { await page.getByRole('button', { name: 'Desconectar carteira' }).click(); await page.getByRole('button', { name: 'Conectar carteira simulada' }).click() }
   await expect(page).toHaveURL(/\/entrar/)
   await expect(page.getByText('Sua sessão expirou. Entre novamente para continuar.')).toBeVisible()
   await page.getByLabel('E-mail', { exact: true }).fill('ana@kurio.test')
   await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page).toHaveURL(/\/pagamento/)
+  if (mobile(page)) { await reviewPurchase(page); await page.getByRole('button', { name: 'Editar dados do colecionador' }).click() }
   await expect(page.getByLabel('Nome de exibição')).toHaveValue('Ana em revisão')
   await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('contato@example.test')
-  const item = page.locator('.checkout-item').filter({ hasText: 'Emerald Ape #042' })
-  await expect(item).toContainText('1 × 1.19 ETH')
-  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
-  await page.getByRole('button', { name: 'Revisar compra' }).click()
+  if (mobile(page)) await page.getByRole('button', { name: 'Salvar dados' }).click()
+  else { const item = page.locator('.checkout-item').filter({ hasText: 'Emerald Ape #042' }); await expect(item).toContainText('1 × 1.19 ETH') }
+  await reviewPurchase(page)
   await page.getByRole('button', { name: 'Confirmar compra' }).click()
   await expect(page.getByRole('heading', { name: 'Compra confirmada' })).toBeVisible()
 })
 
 test('rascunho de pagamento não aparece quando outra conta entra', async ({ page }) => {
   await prepare(page)
+  if (mobile(page)) await page.getByRole('button', { name: 'Editar dados do colecionador' }).click()
   await page.getByLabel('Nome de exibição').fill('Dados privados de Ana')
+  if (mobile(page)) { await page.getByRole('button', { name: 'Salvar dados' }).click(); await page.reload(); await expect(page.getByRole('heading', { name: 'Pagamento' })).toBeVisible() }
   await page.evaluate(async () => { await fetch('/api/__mock/expire-session', { method: 'POST' }) })
-  await page.getByRole('button', { name: 'Desconectar carteira' }).click()
-  await page.getByRole('button', { name: 'Conectar carteira simulada' }).click()
+  if (mobile(page)) await page.getByRole('button', { name: 'Confirmar compra' }).click()
+  else { await page.getByRole('button', { name: 'Desconectar carteira' }).click(); await page.getByRole('button', { name: 'Conectar carteira simulada' }).click() }
   await expect(page).toHaveURL(/\/entrar/)
   await page.getByLabel('E-mail', { exact: true }).fill('bruno@kurio.test')
   await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')

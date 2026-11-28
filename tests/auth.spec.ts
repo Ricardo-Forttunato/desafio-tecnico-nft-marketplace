@@ -1,5 +1,17 @@
 import { test, expect } from '@playwright/test'
 
+async function expectSignedIn(page: import('@playwright/test').Page) {
+  await expect(page).not.toHaveURL(/\/entrar|\/cadastro/)
+  if (page.viewportSize()!.width <= 800 && new URL(page.url()).pathname === '/') await expect(page.getByRole('navigation', { name: 'Navegação mobile' }).getByRole('link', { name: 'Meu perfil' })).toBeVisible()
+  else await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+}
+async function signOut(page: import('@playwright/test').Page) {
+  if (page.viewportSize()!.width <= 800 && new URL(page.url()).pathname === '/') {
+    await page.getByRole('navigation', { name: 'Navegação mobile' }).getByRole('link', { name: 'Meu perfil' }).click()
+    await page.getByRole('button', { name: 'Encerrar sessão' }).click()
+  } else await page.getByRole('button', { name: 'Sair' }).click()
+}
+
 test('login e cadastro usam modal no desktop e tela no mobile', async ({ page }) => {
   await page.goto('/')
   if (page.viewportSize()!.width > 800) {
@@ -41,10 +53,11 @@ test('cadastro, sessão após refresh, logout e conflito', async ({ page }) => {
   await page.getByLabel('Senha', { exact: true }).fill('senha123')
   await page.getByLabel('Confirmar senha').fill('senha123')
   await page.getByRole('button', { name: 'Criar conta' }).click()
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  await expectSignedIn(page)
+  if (page.viewportSize()!.width <= 800) await expect(page.getByRole('navigation', { name: 'Navegação mobile' }).getByRole('button', { name: 'Sair' })).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
-  await page.getByRole('button', { name: 'Sair' }).click()
+  await expectSignedIn(page)
+  await signOut(page)
   await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible()
   await page.goto('/cadastro')
   await page.getByLabel('Nome de usuário').fill('Maria Teste')
@@ -66,7 +79,7 @@ test('login trata credenciais inválidas e preserva carrinho de visitante', asyn
   await expect(page.getByRole('alert')).toHaveText('E-mail ou senha inválidos.')
   await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  await expectSignedIn(page)
   await page.getByRole('link', { name: 'Carrinho: 1 itens' }).click()
   await expect(page.getByText('Emerald Ape #042')).toBeVisible()
 })
@@ -77,21 +90,21 @@ test('carrinhos de usuários são isolados e itens do visitante são mesclados',
     await page.getByLabel('E-mail').fill(email)
     await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
     await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+    await expectSignedIn(page)
   }
   await page.goto('/nft/1')
   await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()
   await expect(page.getByRole('status')).toContainText('adicionado')
   await signIn('ana@kurio.test')
   await expect(page.getByRole('link', { name: 'Carrinho: 1 itens' })).toBeVisible()
-  await page.getByRole('button', { name: 'Sair' }).click()
+  await signOut(page)
   await expect(page.getByRole('link', { name: 'Carrinho: 0 itens' })).toBeVisible()
   await signIn('bruno@kurio.test')
   await expect(page.getByRole('link', { name: 'Carrinho: 0 itens' })).toBeVisible()
   await page.goto('/nft/2')
   await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click()
   await expect(page.getByRole('status')).toContainText('adicionado')
-  await page.getByRole('button', { name: 'Sair' }).click()
+  await signOut(page)
   await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible()
   await signIn('ana@kurio.test')
   await page.goto('/carrinho')
@@ -106,7 +119,7 @@ test('expiração durante a navegação retoma o favorito após login', async ({
   await page.getByLabel('E-mail').fill('ana@kurio.test')
   await page.getByLabel('Senha', { exact: true }).fill('Kurio123!')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  await expectSignedIn(page)
   await page.goto('/nft/1')
   await expect(page.getByRole('button', { name: 'Adicionar aos favoritos' })).toBeEnabled()
   await page.evaluate(async () => { await fetch('/api/__mock/expire-session', { method: 'POST' }) })

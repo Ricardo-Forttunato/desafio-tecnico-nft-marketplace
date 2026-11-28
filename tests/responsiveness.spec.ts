@@ -70,6 +70,30 @@ test('hero e barra mobile se ajustam à largura sem cortar texto ou abrir vão',
   }
 })
 
+test('navegação mobile permanece centralizada e não cobre o fim do rodapé', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const navigation = page.getByRole('navigation', { name: 'Navegação mobile' })
+  await expect(navigation.locator('a, button')).toHaveCount(5)
+  await expect(navigation.getByRole('button', { name: 'Sair' })).toHaveCount(0)
+  const centered = await navigation.locator('.mobile-navigation-center').evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    return Math.abs(bounds.left + bounds.width / 2 - innerWidth / 2) < 1
+  })
+  expect(centered).toBe(true)
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect.poll(async () => {
+    const footer = await page.locator('footer > small').boundingBox()
+    const nav = await navigation.boundingBox()
+    return !!footer && !!nav && footer.y + footer.height <= nav.y
+  }).toBe(true)
+  await expect.poll(() => navigation.evaluate(element => getComputedStyle(element).backgroundImage)).toContain('linear-gradient')
+  const footerGroup = page.locator('footer details').first()
+  await expect(footerGroup).not.toHaveAttribute('open', '')
+  await footerGroup.locator('summary').click()
+  await expect(footerGroup).toHaveAttribute('open', '')
+})
+
 test('fluxos de conta, detalhe, carrinho e pagamento não ultrapassam a tela', async ({ page }) => {
   test.setTimeout(60000)
   for (const width of [390, 768, 1440]) {
@@ -100,7 +124,7 @@ test('fluxos de conta, detalhe, carrinho e pagamento não ultrapassam a tela', a
     for (const [path, heading] of [['/nft/1', 'Emerald Ape #042'], ['/carrinho', 'Carrinho de NFTs'], ['/pagamento', 'Pagamento'], ['/perfil', 'Perfil do colecionador'], ['/carteiras', 'Carteiras']] as const) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
-      if (path === '/pagamento') await expect(page.getByRole('combobox', { name: 'Rede', exact: true })).toBeVisible()
+      if (path === '/pagamento') await expect(width <= 800 ? page.getByRole('button', { name: 'Confirmar compra' }) : page.getByRole('combobox', { name: 'Rede', exact: true })).toBeVisible()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${path} em ${width}px`).toBe(true)
     }
   }
