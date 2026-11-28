@@ -21,6 +21,7 @@ async function addItem(page: Page) {
 test('regressão visual da página inicial', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Emerald Ape #042')).toBeVisible()
+  await expect(page.locator('.result-count')).toContainText('12 NFTs encontrados')
   await settleImages(page)
   await expect(page).toHaveScreenshot('inicio.png', { fullPage: true, animations: 'disabled' })
 })
@@ -28,6 +29,7 @@ test('regressão visual da página inicial', async ({ page }) => {
 test('regressão visual do detalhe do NFT', async ({ page }) => {
   await page.goto('/nft/1')
   await expect(page.getByRole('heading', { name: 'Emerald Ape #042' })).toBeVisible()
+  await expect(page.locator('.nft-related-grid .card').first()).toBeVisible()
   await settleImages(page)
   await expect(page).toHaveScreenshot('detalhe.png', { fullPage: true, animations: 'disabled' })
 })
@@ -35,6 +37,7 @@ test('regressão visual do detalhe do NFT', async ({ page }) => {
 test('regressão visual do carrinho', async ({ page }) => {
   await addItem(page)
   await expect(page.getByText('1.206 ETH', { exact: true })).toBeVisible()
+  if (page.viewportSize()!.width > 800) await expect(page.locator('.cart-recommendations .card').first()).toBeVisible()
   await settleImages(page)
   await expect(page).toHaveScreenshot('carrinho.png', { fullPage: true, animations: 'disabled' })
 })
@@ -54,8 +57,13 @@ test('regressão visual do pagamento', async ({ page }) => {
   await addItem(page)
   await page.getByRole('link', { name: 'Conectar e finalizar' }).click()
   await expect(page.getByRole('heading', { name: 'Pagamento' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Conectar carteira simulada' })).toBeEnabled()
-  await expect(page.locator('.checkout-summary').getByText('1.206 ETH', { exact: true })).toBeVisible()
+  if (page.viewportSize()!.width <= 800) {
+    await expect(page.getByRole('button', { name: 'Confirmar compra' })).toBeEnabled()
+    await expect(page.getByText('1.206 ETH', { exact: false })).toBeVisible()
+  } else {
+    await expect(page.getByRole('button', { name: 'Conectar carteira simulada' })).toBeEnabled()
+    await expect(page.locator('.checkout-summary').getByText('1.206 ETH', { exact: true })).toBeVisible()
+  }
   await settleImages(page)
   await expect(page).toHaveScreenshot('pagamento.png', { fullPage: true, animations: 'disabled' })
 })
