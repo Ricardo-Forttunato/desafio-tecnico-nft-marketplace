@@ -194,8 +194,8 @@ export const handlers = [
     syncCatalog()
     const params = new URL(request.url).searchParams
     const q = (params.get('q') ?? '').trim().toLocaleLowerCase('pt-BR')
-    const collection = params.get('collection') ?? ''
-    const network = params.get('network') ?? ''
+    const collection = (params.get('collection') ?? '').split(',').filter(Boolean)
+    const network = (params.get('network') ?? '').split(',').filter(Boolean)
     const tab = params.get('tab') ?? ''
     const minPrice = params.get('minPrice') ?? ''
     const maxPrice = params.get('maxPrice') ?? ''
@@ -210,7 +210,7 @@ export const handlers = [
     const requestedPage = Number(params.get('page') ?? 1)
     const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
     const filtered = nfts.filter(nft => nft.name.toLocaleLowerCase('pt-BR').includes(q) &&
-      (!collection || nft.collection === collection) && (!network || nft.network === network) &&
+      (!collection.length || collection.includes(nft.collection)) && (!network.length || network.includes(nft.network)) &&
       (tab !== 'new' || nft.isNew) && (tab !== 'trending' || nft.trending) &&
       (min === null || parseEth(nft.price) >= min) && (max === null || parseEth(nft.price) <= max))
     if (sort === 'price-asc') filtered.sort((a, b) => parseEth(a.price) < parseEth(b.price) ? -1 : parseEth(a.price) > parseEth(b.price) ? 1 : 0)

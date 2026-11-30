@@ -236,6 +236,11 @@ function isMobileViewport() { return window.matchMedia('(max-width: 800px)').mat
 const collections = ['Arte digital', 'Fotografia', 'Música', 'Arte 3D', 'Colecionáveis', 'Generativa', 'Jogos', 'Assinaturas', 'Utilidade']
 const networks = ['Ethereum', 'Polygon', 'Solana']
 
+function toggleFilter(current: string, value: string) {
+  const selected = current ? current.split(',') : []
+  return (selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value]).join(',')
+}
+
 type FilterFacets = CatalogResponse['facets'] | undefined
 
 function PriceFilter({ search, update }: { search: CatalogSearch; update: (value: Partial<CatalogSearch>) => void }) {
@@ -270,9 +275,9 @@ function PriceFilter({ search, update }: { search: CatalogSearch; update: (value
 function CatalogFilters({ search, update, facets }: { search: CatalogSearch; update: (value: Partial<CatalogSearch>) => void; facets: FilterFacets }) {
   const [resetCount, setResetCount] = React.useState(0)
   return <div className="filters">
-    <section className="filter-section" aria-labelledby="collections-heading"><h2 id="collections-heading">Coleções</h2><div className="filter-list">{collections.map(collection => <button key={collection} type="button" aria-pressed={search.collection === collection} onClick={() => update({ collection: search.collection === collection ? '' : collection })}><span>{collection}</span>{facets && <span aria-hidden="true">({facets.collections[collection] ?? 0})</span>}</button>)}</div></section>
+    <section className="filter-section" aria-labelledby="collections-heading"><h2 id="collections-heading">Coleções</h2><div className="filter-list">{collections.map(collection => <button key={collection} type="button" aria-pressed={search.collection.split(',').includes(collection)} onClick={() => update({ collection: toggleFilter(search.collection, collection) })}><span>{collection}</span>{facets && <span aria-hidden="true">({facets.collections[collection] ?? 0})</span>}</button>)}</div></section>
     <PriceFilter key={(search.minPrice ?? '') + ':' + (search.maxPrice ?? '') + ':' + resetCount} search={search} update={update} />
-    <section className="filter-section" aria-labelledby="networks-heading"><h2 id="networks-heading">Rede</h2><div className="filter-list">{networks.map(network => <button key={network} type="button" aria-pressed={search.network === network} onClick={() => update({ network: search.network === network ? '' : network })}><span>{network}</span>{facets && <span aria-hidden="true">({facets.networks[network] ?? 0})</span>}</button>)}</div></section>
+    <section className="filter-section" aria-labelledby="networks-heading"><h2 id="networks-heading">Rede</h2><div className="filter-list">{networks.map(network => <button key={network} type="button" aria-pressed={search.network.split(',').includes(network)} onClick={() => update({ network: toggleFilter(search.network, network) })}><span>{network}</span>{facets && <span aria-hidden="true">({facets.networks[network] ?? 0})</span>}</button>)}</div></section>
     <button className="text-button" type="button" onClick={() => { setResetCount(value => value + 1); update({ collection: '', network: '', tab: '', minPrice: '', maxPrice: '' }) }}>Limpar filtros</button>
   </div>
 }

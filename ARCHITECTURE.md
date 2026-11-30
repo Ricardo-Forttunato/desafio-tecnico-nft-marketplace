@@ -13,7 +13,7 @@ As rotas usam o prefixo `/api`. Valores em ETH são strings decimais com até 18
 | Recurso | Operações e principais dados |
 | --- | --- |
 | Sessão | `GET /session` retorna o usuário ou `null` para visitantes; uma sessão expirada, inválida ou divergente retorna 401. `POST /session` recebe `email` e `password`; `DELETE /session` encerra a sessão; `POST /users` (`name`, `email`, `password`) cria usuário e sessão. |
-| Catálogo | `GET /nfts` aceita `q`, `collection`, `network`, `tab`, `minPrice`, `maxPrice`, `sort` e `page`; retorna itens, total, paginação e contagens. `GET /nfts/:id` consulta um NFT. |
+| Catálogo | `GET /nfts` aceita `q`, `collection`, `network`, `tab`, `minPrice`, `maxPrice`, `sort` e `page`; retorna itens, total, paginação e contagens. `collection` e `network` aceitam valores separados por vírgula: dentro de cada grupo basta corresponder a uma opção; grupos distintos são combinados entre si. `GET /nfts/:id` consulta um NFT. |
 | Favoritos | `GET /favorites`; `PUT /favorites/:id` recebe `favorite` e `userId`. |
 | Carrinho | `GET /cart`; `PUT /cart/:id` recebe `quantity` e `editionId`; `DELETE /cart/:id` recebe `editionId` na query. |
 | Cotação | `POST /quote` recebe `coupon` e retorna `subtotal`, `discount`, `networkFee`, `total` e `coupon`. |
@@ -38,7 +38,7 @@ O servidor simulado de eventos vive na aba: não compartilha conexões entre dis
 
 ## Interface e limitações
 
-As contagens dos filtros refletem os dados do catálogo simulado. O filtro de preço oferece controles deslizantes até 12,3 ETH e campos para informar valores exatos, inclusive acima desse limite.
+As contagens dos filtros refletem os dados do catálogo simulado. É possível selecionar várias coleções e redes, combinando-as com busca, preço e demais filtros. O filtro de preço oferece controles deslizantes até 12,3 ETH e campos para informar valores exatos, inclusive acima desse limite.
 
 Links para conteúdos fora do escopo levam a uma página em construção. No pagamento mobile, apenas provedores com carteira cadastrada podem ser selecionados; antes do envio, um diálogo apresenta os dados e valores para revisão. As conexões de carteira e os pagamentos são simulados.
 
